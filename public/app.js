@@ -1243,6 +1243,13 @@
       <div class="avatar-tabs" role="tablist">${tabs}</div>
       <div class="avatar-choices ${COLOR_PARTS.has(part) ? 'is-colors' : 'is-pictures'}">${choices}</div>
       <button type="button" class="mini-pixel-btn avatar-shuffle" data-shuffle title="Random look">🎲 Shuffle</button>`;
+
+    // On phones the tabs are one swipeable row: keep the selected tab in view
+    const tabsEl = avatarOptions.querySelector('.avatar-tabs');
+    const activeEl = tabsEl.querySelector('.avatar-tab.active');
+    if (tabsEl.scrollWidth > tabsEl.clientWidth && activeEl) {
+      tabsEl.scrollLeft = activeEl.offsetLeft - (tabsEl.clientWidth - activeEl.offsetWidth) / 2;
+    }
   }
 
   avatarOptions.addEventListener('click', (e) => {
