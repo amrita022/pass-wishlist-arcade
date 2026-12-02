@@ -1,6 +1,8 @@
-// Mini Arcade: two tiny pixel games in #gameModal, best scores kept in localStorage.
+// Mini Arcade: a games menu plus three tiny pixel games in #gameModal.
+// Best scores are kept in localStorage.
 //  - GIFT CATCH: catch falling gifts and hearts, dodge the coal (canvas).
 //  - MEMORY MATCH: flip cards to find 8 pixel pairs in as few moves as you can (DOM).
+//  - BOX POP: tap the cats popping out of gift boxes before time runs out (DOM).
 (() => {
   const BEST_KEY = 'pass_game_best';
   const W = 160; // logical pixel resolution, scaled up crisply by CSS
@@ -52,6 +54,10 @@
     cherry: ['.....v..', '....v.v.', '...v...v', '.rr...rr.', 'rcrr.rcrr', 'rrRr.rrRr', '.RR...RR.'],
   };
   Object.assign(SPRITES, CARD_SPRITES);
+
+  // Box Pop critters
+  SPRITES.cat = ['c......c', 'cc....cc', 'cPc..cPc', 'cccccccc', 'ckcccckc', 'cccppccc', '.cccccc.'];
+  SPRITES.goldcat = SPRITES.cat.map((r) => r.replace(/c/g, 'y'));
 
   const ITEMS = {
     gift: { points: 10, weight: 6 },
@@ -263,35 +269,66 @@
     if (state === 'playing') state = 'ready';
   }
 
-  // ---- Open / close / tabs ----
-  const tabs = Array.from(modal.querySelectorAll('.game-tab'));
-  const panes = { catch: document.getElementById('catchPane'), memory: document.getElementById('memoryPane') };
-  let currentGame = 'catch';
+  // ---- Open / close / games menu ----
+  const menuEl = document.getElementById('gameMenu');
+  const menuList = document.getElementById('gameMenuList');
+  const backBtn = document.getElementById('gameBackBtn');
+  const panes = {
+    catch: document.getElementById('catchPane'),
+    memory: document.getElementById('memoryPane'),
+    pop: document.getElementById('popPane'),
+  };
+  const GAMES = [
+    { id: 'catch', title: 'Gift Catch', icon: 'gift', blurb: 'catch the gifts, dodge the coal', best: () => (best ? `best ${best}` : '') },
+    { id: 'memory', title: 'Memory Match', icon: 'heart', blurb: 'flip cards, find all 8 pairs', best: () => (memory.best ? `best ${memory.best} moves` : '') },
+    { id: 'pop', title: 'Box Pop', icon: 'cat', blurb: 'tap the cats before they hide', best: () => (pop.best ? `best ${pop.best}` : '') },
+  ];
+  let currentGame = null; // null = menu
+
+  function renderMenu() {
+    menuList.innerHTML = GAMES.map(
+      (g) => `<button type="button" class="game-menu-item" data-game="${g.id}">
+        <span class="game-menu-icon">${spriteSvg(g.icon)}</span>
+        <span class="game-menu-text"><span class="game-menu-title">${g.title}</span><span class="game-menu-blurb">${g.blurb}</span></span>
+        <span class="game-menu-best">${g.best() || 'new!'}</span>
+      </button>`
+    ).join('');
+  }
+
+  function leaveCurrent() {
+    if (currentGame === 'catch') stopCatch();
+    if (currentGame === 'pop') pop.stop();
+  }
+
+  function showMenu() {
+    leaveCurrent();
+    currentGame = null;
+    Object.values(panes).forEach((el) => el.classList.add('hidden'));
+    backBtn.classList.add('hidden');
+    menuEl.classList.remove('hidden');
+    renderMenu();
+  }
 
   function showGame(name) {
+    leaveCurrent();
     currentGame = name;
-    tabs.forEach((t) => {
-      const on = t.dataset.game === name;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', String(on));
-    });
+    menuEl.classList.add('hidden');
+    backBtn.classList.remove('hidden');
     Object.entries(panes).forEach(([k, el]) => el.classList.toggle('hidden', k !== name));
     if (name === 'catch') startCatch();
-    else {
-      stopCatch();
-      if (!memory.started) memory.newGame();
-    }
+    else if (name === 'memory') memory.newGame();
+    else if (name === 'pop') pop.ready();
   }
 
   function open() {
     modal.classList.remove('hidden');
-    showGame(currentGame);
+    showMenu();
     sound('toggle');
   }
 
   function close() {
+    leaveCurrent();
     modal.classList.add('hidden');
-    stopCatch();
   }
 
   const isOpen = () => !modal.classList.contains('hidden');
@@ -301,13 +338,16 @@
   modal.addEventListener('click', (e) => {
     if (e.target === modal) close();
   });
-  tabs.forEach((t) =>
-    t.addEventListener('click', () => {
-      if (t.dataset.game === currentGame) return;
-      sound('select');
-      showGame(t.dataset.game);
-    })
-  );
+  menuList.addEventListener('click', (e) => {
+    const item = e.target.closest('.game-menu-item');
+    if (!item) return;
+    sound('select');
+    showGame(item.dataset.game);
+  });
+  backBtn.addEventListener('click', () => {
+    sound('click');
+    showMenu();
+  });
 
   // ---- Controls: keyboard ----
   document.addEventListener('keydown', (e) => {
@@ -454,6 +494,147 @@
     sound('select');
     memory.newGame();
   });
+
+  // ======================= BOX POP =======================
+  const POP_BEST_KEY = 'pass_pop_best';
+  const POP_SECONDS = 30;
+  const POP_HOLES = 9;
+  const popGrid = document.getElementById('popGrid');
+  const popOverlay = document.getElementById('popOverlay');
+  const popMsg = document.getElementById('popMsg');
+  const popScoreEl = document.getElementById('popScore');
+  const popTimeEl = document.getElementById('popTime');
+  const popBestEl = document.getElementById('popBest');
+
+  popGrid.innerHTML = Array.from(
+    { length: POP_HOLES },
+    (_, i) => `<button type="button" class="pop-hole" data-i="${i}" aria-label="Gift box">
+      <span class="pop-mouth"><span class="pop-critter"></span></span><span class="pop-box" aria-hidden="true"></span>
+    </button>`
+  ).join('');
+  const holes = Array.from(popGrid.children).map((el) => ({ el, critter: el.querySelector('.pop-critter'), kind: null, timer: 0 }));
+  const POP_KINDS = {
+    cat: { points: 1, sprite: 'cat', label: 'Cat' },
+    goldcat: { points: 3, sprite: 'goldcat', label: 'Gold cat' },
+    coal: { points: -2, sprite: 'coal', label: 'Coal' },
+  };
+
+  const pop = {
+    best: Number(localStorage.getItem(POP_BEST_KEY)) || 0,
+    score: 0,
+    timeLeft: POP_SECONDS,
+    playing: false,
+    spawnTimer: 0,
+    clockTimer: 0,
+
+    hud() {
+      popScoreEl.textContent = String(this.score).padStart(3, '0');
+      popTimeEl.textContent = String(this.timeLeft).padStart(2, '0');
+      popBestEl.textContent = String(this.best).padStart(3, '0');
+    },
+
+    clearHoles() {
+      for (const h of holes) {
+        clearTimeout(h.timer);
+        h.kind = null;
+        h.el.classList.remove('up', 'hit');
+        h.el.setAttribute('aria-label', 'Gift box');
+      }
+    },
+
+    ready() {
+      this.stop();
+      this.score = 0;
+      this.timeLeft = POP_SECONDS;
+      popMsg.textContent = 'tap the cats before they hide!';
+      popOverlay.classList.remove('hidden');
+      this.hud();
+    },
+
+    start() {
+      this.ready();
+      popOverlay.classList.add('hidden');
+      this.playing = true;
+      sound('select');
+      this.clockTimer = setInterval(() => {
+        this.timeLeft -= 1;
+        this.hud();
+        if (this.timeLeft <= 0) this.end();
+      }, 1000);
+      this.spawn();
+    },
+
+    spawn() {
+      if (!this.playing) return;
+      const progress = 1 - this.timeLeft / POP_SECONDS; // 0 → 1, gets faster
+      const free = holes.filter((h) => !h.kind);
+      if (free.length) {
+        const h = free[Math.floor(Math.random() * free.length)];
+        const roll = Math.random();
+        h.kind = roll < 0.1 ? 'goldcat' : roll < 0.32 ? 'coal' : 'cat';
+        h.critter.innerHTML = spriteSvg(POP_KINDS[h.kind].sprite);
+        h.el.setAttribute('aria-label', POP_KINDS[h.kind].label);
+        h.el.classList.remove('hit');
+        h.el.classList.add('up');
+        const stay = (h.kind === 'goldcat' ? 650 : 1000) - progress * 400;
+        h.timer = setTimeout(() => this.hide(h), stay);
+      }
+      this.spawnTimer = setTimeout(() => this.spawn(), 700 - progress * 380 + Math.random() * 200);
+    },
+
+    hide(h) {
+      clearTimeout(h.timer);
+      h.kind = null;
+      h.el.classList.remove('up');
+      h.el.setAttribute('aria-label', 'Gift box');
+    },
+
+    whack(i) {
+      const h = holes[i];
+      if (!this.playing || !h || !h.kind) return;
+      const pts = POP_KINDS[h.kind].points;
+      this.score = Math.max(0, this.score + pts);
+      sound(pts < 0 ? 'delete' : h.kind === 'goldcat' ? 'claim' : 'click');
+      h.el.classList.add('hit');
+      this.hide(h);
+      this.hud();
+    },
+
+    end() {
+      this.stop();
+      const newBest = this.score > this.best;
+      if (newBest) {
+        this.best = this.score;
+        localStorage.setItem(POP_BEST_KEY, String(this.best));
+      }
+      popMsg.textContent = newBest && this.score > 0 ? `NEW BEST! ${this.score} points ♥` : `time! you scored ${this.score}`;
+      popOverlay.classList.remove('hidden');
+      this.hud();
+      sound(newBest && this.score > 0 ? 'birthday' : 'toggle');
+    },
+
+    stop() {
+      this.playing = false;
+      clearTimeout(this.spawnTimer);
+      clearInterval(this.clockTimer);
+      this.clearHoles();
+    },
+  };
+
+  // pointerdown so fast taps on phones register immediately
+  popGrid.addEventListener('pointerdown', (e) => {
+    const hole = e.target.closest('.pop-hole');
+    if (hole) pop.whack(Number(hole.dataset.i));
+  });
+  // keyboard: Enter/Space on a focused box
+  popGrid.addEventListener('keydown', (e) => {
+    const hole = e.target.closest('.pop-hole');
+    if (hole && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      pop.whack(Number(hole.dataset.i));
+    }
+  });
+  document.getElementById('popStart').addEventListener('click', () => pop.start());
 
   updateHud();
 })();

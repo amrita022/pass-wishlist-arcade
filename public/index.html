@@ -306,11 +306,12 @@
       <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
       <button type="button" class="modal-close-btn" id="closeGameBtn" aria-label="Close game">✕</button>
       <div class="cursive-pill modal-cursive-header" id="gameModalTitle">Mini Arcade</div>
-      <div class="game-tabs" role="tablist" aria-label="Choose a game">
-        <button type="button" role="tab" class="game-tab active" data-game="catch" aria-selected="true" aria-controls="catchPane">Gift Catch</button>
-        <button type="button" role="tab" class="game-tab" data-game="memory" aria-selected="false" aria-controls="memoryPane">Memory Match</button>
+      <div id="gameMenu" class="game-menu">
+        <p class="game-menu-sub">pick a game ♥</p>
+        <div id="gameMenuList" class="game-menu-list"></div>
       </div>
-      <div id="catchPane" role="tabpanel">
+      <button type="button" id="gameBackBtn" class="mini-pixel-btn secondary game-back hidden">← Games</button>
+      <div id="catchPane" class="game-pane hidden" aria-label="Gift Catch">
         <div class="game-hud">
           <span>SCORE <b id="gameScore">00000</b></span>
           <span id="gameLives" class="game-lives" aria-label="Lives">♥♥♥</span>
@@ -319,7 +320,7 @@
         <canvas id="gameCanvas" class="game-canvas" aria-label="Gift Catch game"></canvas>
         <p class="game-help">← → or drag to move · don't drop the gifts</p>
       </div>
-      <div id="memoryPane" role="tabpanel" class="hidden">
+      <div id="memoryPane" class="game-pane hidden" aria-label="Memory Match">
         <div class="game-hud">
           <span>MOVES <b id="memMoves">00</b></span>
           <span>PAIRS <b id="memPairs">0/8</b></span>
@@ -331,6 +332,21 @@
           <button type="button" id="memRestart" class="mini-pixel-btn">↻ New game</button>
         </div>
         <p class="game-help">flip two cards · find all 8 pairs in as few moves as you can</p>
+      </div>
+      <div id="popPane" class="game-pane hidden" aria-label="Box Pop">
+        <div class="game-hud">
+          <span>SCORE <b id="popScore">000</b></span>
+          <span>TIME <b id="popTime">30</b></span>
+          <span>BEST <b id="popBest">000</b></span>
+        </div>
+        <div class="pop-stage">
+          <div id="popGrid" class="pop-grid"></div>
+          <div id="popOverlay" class="pop-overlay">
+            <p id="popMsg" class="pop-msg">tap the cats before they hide!</p>
+            <button type="button" id="popStart" class="pixel-start-btn small">START</button>
+          </div>
+        </div>
+        <p class="game-help">cat +1 · gold cat +3 · coal −2 · 30 seconds</p>
       </div>
     </div>
   </div>
