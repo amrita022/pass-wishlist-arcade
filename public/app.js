@@ -1,14 +1,6 @@
 (() => {
   const LOCAL_STORAGE_KEY = 'our_wishlist_club_data_v1';
 
-  // Remember when this tab last changed data, so live updates from our own saves stay quiet
-  let lastOwnWriteAt = 0;
-  const rawFetch = window.fetch.bind(window);
-  function fetch(url, opts = {}) {
-    if (opts.method && opts.method !== 'GET') lastOwnWriteAt = Date.now();
-    return rawFetch(url, opts);
-  }
-
   const FALLBACK_DATA = {
     clubName: 'PASS',
     heroTitle: 'OUR WISHLIST ARCADE',
@@ -215,11 +207,6 @@
   const heroPillAll = document.getElementById('heroPillAll');
   const nextBirthdayChip = document.getElementById('nextBirthdayChip');
   const heroTitleEl = document.getElementById('heroTitle');
-  const liveDot = document.getElementById('liveDot');
-  const clubModal = document.getElementById('clubModal');
-  const clubForm = document.getElementById('clubForm');
-  const clubNameInput = document.getElementById('clubNameInput');
-  const heroTitleInput = document.getElementById('heroTitleInput');
 
   // Wish Modal Elements
   const wishModal = document.getElementById('wishModal');
@@ -335,7 +322,6 @@
       storageStatus.textContent = 'Offline browser mode (saved in localStorage)';
     }
     renderAll();
-    startLiveUpdates();
   }
 
   function tinyHeartSvg(size = 11) {
@@ -1201,84 +1187,21 @@
     if (window.PassSound) window.PassSound.play('delete');
   }
 
-  function openClubModal() {
-    clubNameInput.value = state.data.clubName || 'PASS';
-    heroTitleInput.value = state.data.heroTitle || 'OUR WISHLIST ARCADE';
-    clubModal.classList.remove('hidden');
-    clubNameInput.focus();
-  }
-
-  function closeClubModal() {
-    clubModal.classList.add('hidden');
-  }
-
-  async function saveClubForm(e) {
-    e.preventDefault();
-    const clubName = clubNameInput.value.trim() || 'PASS';
-    const heroTitle = heroTitleInput.value.trim() || 'OUR WISHLIST ARCADE';
-    if (state.backendAvailable) {
-      const res = await fetch('/api/club', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clubName, heroTitle }),
-      });
-      if (!res.ok) {
-        showToast('Could not save group');
-        return;
-      }
-    }
-    state.data.clubName = clubName;
-    state.data.heroTitle = heroTitle;
-    saveLocalData(state.data);
-    closeClubModal();
-    renderAll();
-    showToast('Group updated!');
-    if (window.PassSound) window.PassSound.play('add');
-  }
-
-  // ---------------- Live updates ----------------
-  let liveSource = null;
-  let liveRefreshTimer = null;
-
-  function setLive(state_) {
-    liveDot.classList.toggle('is-on', state_ === 'on');
-    liveDot.title = state_ === 'on' ? 'Live: changes from your friends appear instantly' : 'Reconnecting…';
-  }
-
+  // Quietly pick up changes made by friends when coming back to the tab
   async function refreshFromServer() {
     try {
-      const res = await rawFetch('/api/wishlists', { cache: 'no-store' });
+      const res = await fetch('/api/wishlists', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       if (JSON.stringify(data) === JSON.stringify(state.data)) return;
       state.data = data;
       saveLocalData(data);
       renderAll();
-      if (Date.now() - lastOwnWriteAt > 2500) {
-        showToast('✨ Just updated by a friend');
-        if (window.PassSound) window.PassSound.play('click');
-      }
     } catch {
-      // Ignore; the next event will try again
+      // Offline; keep what we have
     }
   }
 
-  function startLiveUpdates() {
-    if (!state.backendAvailable || !window.EventSource || liveSource) return;
-    liveSource = new EventSource('/api/events');
-    liveSource.addEventListener('hello', () => setLive('on'));
-    liveSource.addEventListener('update', () => {
-      clearTimeout(liveRefreshTimer);
-      liveRefreshTimer = setTimeout(refreshFromServer, 120);
-    });
-    liveSource.onerror = () => setLive('off');
-    liveSource.onopen = () => {
-      setLive('on');
-      refreshFromServer(); // catch anything missed while disconnected
-    };
-  }
-
-  // Also refresh when coming back to the tab (phones often drop the connection in the background)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state.backendAvailable) refreshFromServer();
   });
@@ -1339,13 +1262,8 @@
   taglineForm.addEventListener('submit', saveTaglineForm);
   removeFriendBtn.addEventListener('click', removeFriend);
 
-  document.getElementById('editClubBtn').addEventListener('click', openClubModal);
-  document.getElementById('closeClubModalBtn').addEventListener('click', closeClubModal);
-  document.getElementById('cancelClubBtn').addEventListener('click', closeClubModal);
-  clubForm.addEventListener('submit', saveClubForm);
-
   // Close modals on backdrop click or Escape
-  [wishModal, taglineModal, clubModal].forEach((backdrop) => {
+  [wishModal, taglineModal].forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
         backdrop.classList.add('hidden');
@@ -1357,7 +1275,6 @@
     if (e.key === 'Escape') {
       wishModal.classList.add('hidden');
       taglineModal.classList.add('hidden');
-      clubModal.classList.add('hidden');
     }
   });
 

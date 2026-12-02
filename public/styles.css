@@ -1792,17 +1792,6 @@ body.intro .wish-dialogue-box:nth-child(3) { animation-delay: 0.16s; }
   text-wrap: balance;
 }
 
-.hero-edit-btn {
-  margin-top: 6px;
-  opacity: 0.55;
-  transition: opacity 0.15s ease;
-}
-
-.hero-title-wrap:hover .hero-edit-btn,
-.hero-edit-btn:focus-visible {
-  opacity: 1;
-}
-
 .modal-actions-spacer {
   flex: 1;
 }
@@ -1823,33 +1812,6 @@ body.intro .wish-dialogue-box:nth-child(3) { animation-delay: 0.16s; }
   gap: 14px;
 }
 
-.live-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-arcade);
-  font-size: 0.55rem;
-  letter-spacing: 0.1em;
-  color: rgba(255, 248, 238, 0.55);
-}
-
-.live-dot i {
-  width: 9px;
-  height: 9px;
-  background: rgba(255, 248, 238, 0.4);
-  display: inline-block;
-}
-
-.live-dot.is-on {
-  color: var(--ink-cream);
-}
-
-.live-dot.is-on i {
-  background: #7ee08a;
-  box-shadow: 0 0 0 2px rgba(126, 224, 138, 0.3);
-  animation: blink-soft 1.2s steps(2) infinite;
-}
-
 @media (max-width: 720px) {
   .playing-cards-row > .playing-card-btn {
     width: calc(50% - 10px);
@@ -1857,24 +1819,6 @@ body.intro .wish-dialogue-box:nth-child(3) { animation-delay: 0.16s; }
   }
 }
 
-/* Group settings button: pinned to the hero's top-right corner */
 .hero-title-wrap {
   position: static;
-}
-
-.hero-edit-btn,
-.hero-edit-btn:focus-visible {
-  position: absolute;
-  top: 22px;
-  right: var(--gutter);
-  margin: 0;
-  width: 36px;
-  height: 36px;
-  font-size: 1rem;
-  opacity: 0.8;
-  z-index: 3;
-}
-
-.hero-edit-btn:hover {
-  opacity: 1;
 }

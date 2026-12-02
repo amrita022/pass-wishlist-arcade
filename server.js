@@ -160,31 +160,67 @@ const DEFAULT_DATA = {
   ],
 };
 
-function ensureDataFile() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(DEFAULT_DATA, null, 2), 'utf8');
-  }
+// ---------------- Storage ----------------
+// Locally the data lives in data/wishlists.json.
+// On Vercel the file system is read-only, so data lives in an Upstash Redis database instead
+// (connect one in Vercel → Storage; it adds KV_REST_API_URL / KV_REST_API_TOKEN automatically).
+const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
+const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const REDIS_KEY = 'pass:wishlists';
+const USE_REDIS = Boolean(REDIS_URL && REDIS_TOKEN);
+const IS_READ_ONLY_HOST = Boolean(process.env.VERCEL) && !USE_REDIS;
+
+async function redis(command) {
+  const res = await fetch(REDIS_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${REDIS_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.error) throw new Error(json.error || `Database error (${res.status})`);
+  return json.result;
 }
 
-function readData() {
-  ensureDataFile();
+function validData(parsed) {
+  return parsed && Array.isArray(parsed.friends) ? parsed : null;
+}
+
+// The data file bundled with the code: the starting point for a fresh database
+function readBundledFile() {
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.friends)) {
-      return structuredClone(DEFAULT_DATA);
-    }
-    return parsed;
+    return validData(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
   } catch {
-    return structuredClone(DEFAULT_DATA);
+    return null;
   }
 }
 
-function writeData(data) {
-  ensureDataFile();
+async function readData() {
+  if (USE_REDIS) {
+    const raw = await redis(['GET', REDIS_KEY]);
+    if (raw) {
+      try {
+        const parsed = validData(JSON.parse(raw));
+        if (parsed) return parsed;
+      } catch {
+        // fall through to the seed data
+      }
+    }
+    const seed = readBundledFile() || structuredClone(DEFAULT_DATA);
+    await redis(['SET', REDIS_KEY, JSON.stringify(seed), 'NX']);
+    return seed;
+  }
+  return readBundledFile() || structuredClone(DEFAULT_DATA);
+}
+
+async function writeData(data) {
+  if (USE_REDIS) {
+    await redis(['SET', REDIS_KEY, JSON.stringify(data)]);
+    return;
+  }
+  if (IS_READ_ONLY_HOST) {
+    throw new Error("Saving isn't set up on this host yet: connect a database in Vercel (Storage → Upstash Redis)");
+  }
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmpFile = path.join(DATA_DIR, `wishlists.${crypto.randomUUID()}.tmp`);
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmpFile, DATA_FILE);
@@ -334,32 +370,6 @@ function makeFriendId(name) {
   return `${slug || 'friend'}-${crypto.randomBytes(3).toString('hex')}`;
 }
 
-// ---------------- Live updates (Server-Sent Events) ----------------
-const sseClients = new Set();
-let dataVersion = Date.now();
-
-function broadcastUpdate() {
-  dataVersion = Date.now();
-  const payload = `event: update\ndata: ${JSON.stringify({ version: dataVersion })}\n\n`;
-  for (const client of sseClients) {
-    try {
-      client.write(payload);
-    } catch {
-      sseClients.delete(client);
-    }
-  }
-}
-
-// Watch the data file too, so changes written by another server process (or by hand) also go live.
-let watchDebounce = null;
-function watchDataFile() {
-  fs.watchFile(DATA_FILE, { interval: 500 }, (curr, prev) => {
-    if (curr.mtimeMs === prev.mtimeMs) return;
-    clearTimeout(watchDebounce);
-    watchDebounce = setTimeout(broadcastUpdate, 80);
-  });
-}
-
 function isValidBirthday(value) {
   const m = /^(\d{2})-(\d{2})$/.exec(value);
   if (!m) return false;
@@ -405,7 +415,7 @@ const VALID_ICONS = new Set([
 async function handleApi(req, res, pathname) {
   // GET /api/wishlists
   if (req.method === 'GET' && pathname === '/api/wishlists') {
-    const data = readData();
+    const data = await readData();
     return sendJson(res, 200, data);
   }
 
@@ -422,7 +432,7 @@ async function handleApi(req, res, pathname) {
 
   // GET /api/export
   if (req.method === 'GET' && pathname === '/api/export') {
-    const data = readData();
+    const data = await readData();
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': 'attachment; filename="our-wishlist-club.json"',
@@ -444,41 +454,10 @@ async function handleApi(req, res, pathname) {
         }
         seen.add(f.id);
       }
-      writeData(body);
+      await writeData(body);
       return sendJson(res, 200, body);
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Failed to import backup.' });
-    }
-  }
-
-  // GET /api/events  (live updates)
-  if (req.method === 'GET' && pathname === '/api/events') {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store',
-      Connection: 'keep-alive',
-    });
-    res.write(`event: hello\ndata: ${JSON.stringify({ version: dataVersion })}\n\n`);
-    sseClients.add(res);
-    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-    req.on('close', () => {
-      clearInterval(ping);
-      sseClients.delete(res);
-    });
-    return undefined;
-  }
-
-  // PATCH /api/club  (group name + hero title)
-  if (req.method === 'PATCH' && pathname === '/api/club') {
-    try {
-      const body = await readBody(req);
-      const data = readData();
-      if (typeof body.clubName === 'string') data.clubName = sanitizeText(body.clubName, 40) || 'PASS';
-      if (typeof body.heroTitle === 'string') data.heroTitle = sanitizeText(body.heroTitle, 48) || 'OUR WISHLIST ARCADE';
-      writeData(data);
-      return sendJson(res, 200, { clubName: data.clubName, heroTitle: data.heroTitle });
-    } catch (err) {
-      return sendJson(res, 400, { error: err.message });
     }
   }
 
@@ -488,7 +467,7 @@ async function handleApi(req, res, pathname) {
       const body = await readBody(req);
       const name = sanitizeText(body.name, 24);
       if (!name) return sendJson(res, 400, { error: 'Name is required' });
-      const data = readData();
+      const data = await readData();
       if (data.friends.length >= MAX_FRIENDS) {
         return sendJson(res, 400, { error: `You can have up to ${MAX_FRIENDS} friends` });
       }
@@ -503,7 +482,7 @@ async function handleApi(req, res, pathname) {
       };
       if (!friend.avatar) delete friend.avatar;
       data.friends.push(friend);
-      writeData(data);
+      await writeData(data);
       return sendJson(res, 201, friend);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -513,12 +492,12 @@ async function handleApi(req, res, pathname) {
   // DELETE /api/friends/:friendId
   const friendDeleteMatch = pathname.match(/^\/api\/friends\/([a-z0-9-]+)$/);
   if (req.method === 'DELETE' && friendDeleteMatch) {
-    const data = readData();
+    const data = await readData();
     const idx = data.friends.findIndex((f) => f.id === friendDeleteMatch[1]);
     if (idx === -1) return sendJson(res, 404, { error: 'Friend not found' });
     if (data.friends.length <= 1) return sendJson(res, 400, { error: 'Keep at least one friend' });
     data.friends.splice(idx, 1);
-    writeData(data);
+    await writeData(data);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -528,7 +507,7 @@ async function handleApi(req, res, pathname) {
     try {
       const friendId = friendMatch[1];
       const body = await readBody(req);
-      const data = readData();
+      const data = await readData();
       const friend = data.friends.find((f) => f.id === friendId);
       if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
 
@@ -556,7 +535,7 @@ async function handleApi(req, res, pathname) {
       if (body.avatar && typeof body.avatar === 'object') {
         friend.avatar = sanitizeAvatar(body.avatar);
       }
-      writeData(data);
+      await writeData(data);
       return sendJson(res, 200, friend);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -569,7 +548,7 @@ async function handleApi(req, res, pathname) {
     try {
       const friendId = itemsCollectionMatch[1];
       const body = await readBody(req);
-      const data = readData();
+      const data = await readData();
       const friend = data.friends.find((f) => f.id === friendId);
       if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
 
@@ -598,7 +577,7 @@ async function handleApi(req, res, pathname) {
       };
 
       friend.items.unshift(newItem);
-      writeData(data);
+      await writeData(data);
       return sendJson(res, 201, newItem);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -609,7 +588,7 @@ async function handleApi(req, res, pathname) {
   const itemMatch = pathname.match(/^\/api\/wishlists\/([a-z0-9-]+)\/items\/([a-zA-Z0-9_-]+)$/);
   if (itemMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     const [, friendId, itemId] = itemMatch;
-    const data = readData();
+    const data = await readData();
     const friend = data.friends.find((f) => f.id === friendId);
     if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
 
@@ -618,7 +597,7 @@ async function handleApi(req, res, pathname) {
 
     if (req.method === 'DELETE') {
       const [removed] = friend.items.splice(index, 1);
-      writeData(data);
+      await writeData(data);
       return sendJson(res, 200, { deleted: removed.id });
     }
 
@@ -645,7 +624,7 @@ async function handleApi(req, res, pathname) {
       if (typeof body.claimedBy === 'string') item.claimedBy = sanitizeText(body.claimedBy, 32);
       if (typeof body.fulfilled === 'boolean') item.fulfilled = body.fulfilled;
 
-      writeData(data);
+      await writeData(data);
       return sendJson(res, 200, item);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -680,13 +659,17 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(urlObj.pathname);
 
   if (pathname.startsWith('/api/')) {
-    return handleApi(req, res, pathname);
+    try {
+      return await handleApi(req, res, pathname);
+    } catch (err) {
+      console.error(err);
+      if (!res.headersSent) return sendJson(res, 500, { error: err.message || 'Server error' });
+      return res.end();
+    }
   }
   return serveStatic(res, pathname);
 });
 
-ensureDataFile();
-watchDataFile();
 server.listen(PORT, () => {
   console.log(`PASS running at http://localhost:${PORT}`);
 });

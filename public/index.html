@@ -78,7 +78,6 @@
 
       <div class="hero-title-wrap">
         <h1 class="hero-pixel-title" id="heroTitle">OUR WISHLIST ARCADE</h1>
-        <button type="button" id="editClubBtn" class="edit-tagline-btn hero-edit-btn" title="Edit group name & title" aria-label="Edit group name and title">✎</button>
       </div>
 
       <!-- 4 Playing Cards (One for each friend!) -->
@@ -133,7 +132,6 @@
         </div>
 
         <div class="control-actions">
-          <span id="liveDot" class="live-dot" title="Connecting…"><i></i>LIVE</span>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -306,29 +304,6 @@
           <span class="modal-actions-spacer"></span>
           <button type="button" id="cancelTaglineBtn" class="mini-pixel-btn secondary">Cancel</button>
           <button type="submit" class="pixel-start-btn small" id="profileSaveBtn">SAVE</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Group settings modal -->
-  <div id="clubModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clubModalTitle">
-    <div class="modal-arcade-box compact">
-      <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-      <button type="button" class="modal-close-btn" id="closeClubModalBtn" aria-label="Close modal">✕</button>
-      <div class="cursive-pill modal-cursive-header" id="clubModalTitle">Our Group</div>
-      <form id="clubForm" class="wish-form">
-        <div class="form-field">
-          <label for="clubNameInput">Group name</label>
-          <input id="clubNameInput" type="text" maxlength="40" required placeholder="PASS" />
-        </div>
-        <div class="form-field">
-          <label for="heroTitleInput">Big title</label>
-          <input id="heroTitleInput" type="text" maxlength="48" required placeholder="OUR WISHLIST ARCADE" />
-        </div>
-        <div class="modal-actions">
-          <button type="button" id="cancelClubBtn" class="mini-pixel-btn secondary">Cancel</button>
-          <button type="submit" class="pixel-start-btn small">SAVE</button>
         </div>
       </form>
     </div>
