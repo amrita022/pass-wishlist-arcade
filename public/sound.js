@@ -81,6 +81,15 @@
         // Audio is a nice-to-have; never break the page over it
       }
     },
+    // A single note, for games that play melodies (e.g. Heart Beats pads)
+    tone(freq, dur = 0.25) {
+      if (!enabled) return;
+      try {
+        blips([[freq, 0, dur]], { type: 'triangle', volume: 0.1 });
+      } catch {
+        // ignore
+      }
+    },
     isOn: () => enabled,
     mountToggle(btn) {
       updateButton(btn);

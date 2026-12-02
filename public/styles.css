@@ -2712,3 +2712,83 @@ body.is-birthday .hero-card {
     transition: none;
   }
 }
+
+/* ---------------- Heart Beats ---------------- */
+.beats-status {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--blush-pink);
+  text-transform: lowercase;
+}
+
+.beats-stage {
+  position: relative;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.beats-pads {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 12px;
+  background: var(--crimson-deep);
+  border: 4px solid var(--ink-cream);
+  border-radius: 8px;
+}
+
+.beats-pad {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--ink-dark);
+  border-radius: 12px;
+  cursor: pointer;
+  opacity: 0.55;
+  box-shadow: 0 5px 0 rgba(42, 17, 18, 0.6);
+  transition: opacity 0.08s ease, transform 0.08s ease, filter 0.08s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.beats-pad svg {
+  width: 46%;
+  height: 46%;
+}
+
+.beats-pad.lit {
+  opacity: 1;
+  transform: translateY(3px);
+  filter: brightness(1.15);
+  box-shadow:
+    0 2px 0 rgba(42, 17, 18, 0.6),
+    0 0 18px 4px rgba(255, 214, 107, 0.65);
+}
+
+.beats-pad:focus-visible {
+  outline: 3px solid #ffd66b;
+  outline-offset: 2px;
+}
+
+.beats-key {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font-family: var(--font-arcade);
+  font-size: 0.55rem;
+  color: var(--ink-dark);
+  opacity: 0.6;
+}
+
+.pad-crimson { background: #e0464c; }
+.pad-gold { background: #ffd66b; }
+.pad-pink { background: #ffb3be; }
+.pad-cream { background: var(--card-cream); }
+
+@media (prefers-reduced-motion: reduce) {
+  .beats-pad {
+    transition: none;
+  }
+}

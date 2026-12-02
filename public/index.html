@@ -348,6 +348,30 @@
         </div>
         <p class="game-help">cat +1 · gold cat +3 · coal −2 · 30 seconds</p>
       </div>
+      <div id="beatsPane" class="game-pane hidden" aria-label="Heart Beats">
+        <div class="game-hud">
+          <span>ROUND <b id="beatsRound">00</b></span>
+          <span id="beatsStatus" class="beats-status">ready?</span>
+          <span>BEST <b id="beatsBest">00</b></span>
+        </div>
+        <div class="beats-stage">
+          <div id="beatsPads" class="beats-pads"></div>
+          <div id="beatsOverlay" class="pop-overlay">
+            <p id="beatsMsg" class="pop-msg">watch the pads light up, then play them back!</p>
+            <button type="button" id="beatsStart" class="pixel-start-btn small">START</button>
+          </div>
+        </div>
+        <p class="game-help">tap the pads or press 1 2 3 4 · one more note each round</p>
+      </div>
+      <div id="stackPane" class="game-pane hidden" aria-label="Cake Stack">
+        <div class="game-hud">
+          <span>LAYERS <b id="stackScore">00</b></span>
+          <span id="stackCombo" class="beats-status"></span>
+          <span>BEST <b id="stackBest">00</b></span>
+        </div>
+        <canvas id="stackCanvas" class="game-canvas" aria-label="Cake Stack game"></canvas>
+        <p class="game-help">tap or space to drop · line it up perfectly to keep the size</p>
+      </div>
     </div>
   </div>
 

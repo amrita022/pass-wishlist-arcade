@@ -3,6 +3,8 @@
 //  - GIFT CATCH: catch falling gifts and hearts, dodge the coal (canvas).
 //  - MEMORY MATCH: flip cards to find 8 pixel pairs in as few moves as you can (DOM).
 //  - BOX POP: tap the cats popping out of gift boxes before time runs out (DOM).
+//  - HEART BEATS: repeat a growing sequence of lit-up, musical pads (DOM).
+//  - CAKE STACK: drop sliding cake layers onto the stack; overhang gets trimmed (canvas).
 (() => {
   const BEST_KEY = 'pass_game_best';
   const W = 160; // logical pixel resolution, scaled up crisply by CSS
@@ -277,11 +279,15 @@
     catch: document.getElementById('catchPane'),
     memory: document.getElementById('memoryPane'),
     pop: document.getElementById('popPane'),
+    beats: document.getElementById('beatsPane'),
+    stack: document.getElementById('stackPane'),
   };
   const GAMES = [
     { id: 'catch', title: 'Gift Catch', icon: 'gift', blurb: 'catch the gifts, dodge the coal', best: () => (best ? `best ${best}` : '') },
     { id: 'memory', title: 'Memory Match', icon: 'heart', blurb: 'flip cards, find all 8 pairs', best: () => (memory.best ? `best ${memory.best} moves` : '') },
     { id: 'pop', title: 'Box Pop', icon: 'cat', blurb: 'tap the cats before they hide', best: () => (pop.best ? `best ${pop.best}` : '') },
+    { id: 'beats', title: 'Heart Beats', icon: 'star', blurb: 'repeat the tune, it keeps growing', best: () => (beats.best ? `best ${beats.best}` : '') },
+    { id: 'stack', title: 'Cake Stack', icon: 'cake', blurb: 'drop the layers, build it tall', best: () => (stack.best ? `best ${stack.best}` : '') },
   ];
   let currentGame = null; // null = menu
 
@@ -298,6 +304,8 @@
   function leaveCurrent() {
     if (currentGame === 'catch') stopCatch();
     if (currentGame === 'pop') pop.stop();
+    if (currentGame === 'beats') beats.stop();
+    if (currentGame === 'stack') stack.stop();
   }
 
   function showMenu() {
@@ -318,6 +326,8 @@
     if (name === 'catch') startCatch();
     else if (name === 'memory') memory.newGame();
     else if (name === 'pop') pop.ready();
+    else if (name === 'beats') beats.ready();
+    else if (name === 'stack') stack.start();
   }
 
   function open() {
@@ -353,6 +363,11 @@
   document.addEventListener('keydown', (e) => {
     if (!isOpen()) return;
     if (e.key === 'Escape') return close();
+    if (currentGame === 'beats' && /^[1-4]$/.test(e.key)) return beats.press(Number(e.key) - 1);
+    if (currentGame === 'stack' && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      return stack.drop();
+    }
     if (currentGame !== 'catch') return;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
@@ -635,6 +650,345 @@
     }
   });
   document.getElementById('popStart').addEventListener('click', () => pop.start());
+
+  // ======================= HEART BEATS =======================
+  const BEATS_BEST_KEY = 'pass_beats_best';
+  const PADS = [
+    { sprite: 'heart', cls: 'pad-crimson', freq: 392, label: 'Heart pad' },
+    { sprite: 'star', cls: 'pad-gold', freq: 523, label: 'Star pad' },
+    { sprite: 'gift', cls: 'pad-pink', freq: 659, label: 'Gift pad' },
+    { sprite: 'cat', cls: 'pad-cream', freq: 784, label: 'Cat pad' },
+  ];
+  const beatsPadsEl = document.getElementById('beatsPads');
+  const beatsOverlay = document.getElementById('beatsOverlay');
+  const beatsMsg = document.getElementById('beatsMsg');
+  const beatsRoundEl = document.getElementById('beatsRound');
+  const beatsStatusEl = document.getElementById('beatsStatus');
+  const beatsBestEl = document.getElementById('beatsBest');
+
+  beatsPadsEl.innerHTML = PADS.map(
+    (p, i) => `<button type="button" class="beats-pad ${p.cls}" data-i="${i}" aria-label="${p.label} (key ${i + 1})">
+      ${spriteSvg(p.sprite)}<span class="beats-key" aria-hidden="true">${i + 1}</span>
+    </button>`
+  ).join('');
+  const padEls = Array.from(beatsPadsEl.children);
+
+  const beats = {
+    best: Number(localStorage.getItem(BEATS_BEST_KEY)) || 0,
+    seq: [],
+    idx: 0,
+    accepting: false,
+    timers: [],
+
+    later(fn, ms) {
+      this.timers.push(setTimeout(fn, ms));
+    },
+
+    hud(status) {
+      beatsRoundEl.textContent = String(this.seq.length).padStart(2, '0');
+      beatsBestEl.textContent = String(this.best).padStart(2, '0');
+      if (status !== undefined) beatsStatusEl.textContent = status;
+    },
+
+    stop() {
+      this.timers.forEach(clearTimeout);
+      this.timers = [];
+      this.accepting = false;
+      padEls.forEach((el) => el.classList.remove('lit'));
+    },
+
+    ready() {
+      this.stop();
+      this.seq = [];
+      beatsMsg.textContent = 'watch the pads light up, then play them back!';
+      beatsOverlay.classList.remove('hidden');
+      this.hud('ready?');
+    },
+
+    start() {
+      this.ready();
+      beatsOverlay.classList.add('hidden');
+      sound('select');
+      this.next();
+    },
+
+    next() {
+      this.seq.push(Math.floor(Math.random() * PADS.length));
+      this.idx = 0;
+      this.accepting = false;
+      this.hud('watch…');
+      const gap = Math.max(280, 620 - this.seq.length * 25);
+      this.seq.forEach((pad, i) => this.later(() => this.light(pad, gap * 0.6), 600 + i * gap));
+      this.later(() => {
+        this.accepting = true;
+        this.hud('your turn');
+      }, 600 + this.seq.length * gap);
+    },
+
+    light(i, ms) {
+      const el = padEls[i];
+      el.classList.add('lit');
+      if (window.PassSound) window.PassSound.tone(PADS[i].freq, Math.min(0.35, ms / 1000));
+      this.later(() => el.classList.remove('lit'), ms);
+    },
+
+    press(i) {
+      if (!this.accepting) return;
+      this.light(i, 180);
+      if (this.seq[this.idx] !== i) return this.fail();
+      this.idx += 1;
+      if (this.idx === this.seq.length) {
+        this.accepting = false;
+        this.hud('nice!');
+        this.later(() => this.next(), 800);
+      }
+    },
+
+    fail() {
+      this.accepting = false;
+      const score = this.seq.length - 1; // rounds fully repeated
+      const newBest = score > this.best;
+      if (newBest) {
+        this.best = score;
+        localStorage.setItem(BEATS_BEST_KEY, String(this.best));
+      }
+      this.hud('oops!');
+      sound('delete');
+      this.later(() => {
+        beatsMsg.textContent = newBest && score > 0 ? `NEW BEST! ${score} rounds ♥` : `wrong pad! you made it ${score} rounds`;
+        beatsOverlay.classList.remove('hidden');
+        if (newBest && score > 0) sound('birthday');
+      }, 500);
+    },
+  };
+
+  beatsPadsEl.addEventListener('pointerdown', (e) => {
+    const pad = e.target.closest('.beats-pad');
+    if (pad) beats.press(Number(pad.dataset.i));
+  });
+  beatsPadsEl.addEventListener('keydown', (e) => {
+    const pad = e.target.closest('.beats-pad');
+    if (pad && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      beats.press(Number(pad.dataset.i));
+    }
+  });
+  document.getElementById('beatsStart').addEventListener('click', () => beats.start());
+
+  // ======================= CAKE STACK =======================
+  const STACK_BEST_KEY = 'pass_stack_best';
+  const stackCanvas = document.getElementById('stackCanvas');
+  const sctx = stackCanvas.getContext('2d');
+  stackCanvas.width = W;
+  stackCanvas.height = H;
+  sctx.imageSmoothingEnabled = false;
+  const stackScoreEl = document.getElementById('stackScore');
+  const stackBestEl = document.getElementById('stackBest');
+  const stackComboEl = document.getElementById('stackCombo');
+  const LH = 10; // layer height
+  const BASE_Y = H - 16; // top of the plate
+  const SPONGE = [
+    { body: '#ffb3be', top: '#ff8f9c' },
+    { body: '#fff8ee', top: '#ebd6c2' },
+    { body: '#c9272d', top: '#8e161b' },
+    { body: '#b98b5e', top: '#7a5233' },
+  ];
+
+  const stack = {
+    best: Number(localStorage.getItem(STACK_BEST_KEY)) || 0,
+    state: 'ready', // ready | playing | over
+    layers: [],
+    cur: null,
+    chunks: [],
+    combo: 0,
+    camY: 0,
+    raf: 0,
+    last: 0,
+
+    score() {
+      return Math.max(0, this.layers.length - 1);
+    },
+
+    hud() {
+      stackScoreEl.textContent = String(this.score()).padStart(2, '0');
+      stackBestEl.textContent = String(this.best).padStart(2, '0');
+      stackComboEl.textContent = this.combo > 1 ? `perfect x${this.combo}` : '';
+    },
+
+    reset() {
+      this.layers = [{ x: 40, w: 80, color: SPONGE[0] }];
+      this.chunks = [];
+      this.combo = 0;
+      this.camY = 0;
+      this.spawn();
+      this.hud();
+    },
+
+    spawn() {
+      const top = this.layers[this.layers.length - 1];
+      const n = this.layers.length;
+      const fromLeft = n % 2 === 1;
+      this.cur = {
+        x: fromLeft ? -top.w : W,
+        w: top.w,
+        dir: fromLeft ? 1 : -1,
+        speed: Math.min(150, 55 + n * 5),
+        color: SPONGE[n % SPONGE.length],
+      };
+    },
+
+    start() {
+      this.state = 'ready';
+      this.reset();
+      this.last = performance.now();
+      cancelAnimationFrame(this.raf);
+      const loop = (now) => {
+        const dt = Math.min(0.05, (now - this.last) / 1000 || 0);
+        this.last = now;
+        this.update(dt);
+        this.draw();
+        this.raf = requestAnimationFrame(loop);
+      };
+      this.raf = requestAnimationFrame(loop);
+    },
+
+    stop() {
+      cancelAnimationFrame(this.raf);
+      if (this.state === 'playing') this.state = 'ready';
+    },
+
+    drop() {
+      if (this.state !== 'playing') {
+        this.reset();
+        this.state = 'playing';
+        sound('select');
+        return;
+      }
+      const prev = this.layers[this.layers.length - 1];
+      const c = this.cur;
+      const y = BASE_Y - this.layers.length * LH;
+      const left = Math.max(c.x, prev.x);
+      const right = Math.min(c.x + c.w, prev.x + prev.w);
+      const overlap = right - left;
+
+      if (overlap <= 0) {
+        this.chunks.push({ x: c.x, y, w: c.w, vy: 0, color: c.color });
+        this.cur = null;
+        return this.gameOver();
+      }
+      if (Math.abs(c.x - prev.x) <= 2) {
+        // Perfect drop: snap into place and keep the full width
+        this.layers.push({ x: prev.x, w: prev.w, color: c.color });
+        this.combo += 1;
+        sound('claim');
+      } else {
+        const cutX = c.x < prev.x ? c.x : right;
+        this.chunks.push({ x: cutX, y, w: c.w - overlap, vy: 0, color: c.color });
+        this.layers.push({ x: left, w: overlap, color: c.color });
+        this.combo = 0;
+        sound('click');
+      }
+      this.spawn();
+      this.hud();
+    },
+
+    gameOver() {
+      this.state = 'over';
+      const score = this.score();
+      this.newBest = score > this.best;
+      if (this.newBest) {
+        this.best = score;
+        localStorage.setItem(STACK_BEST_KEY, String(this.best));
+      }
+      this.combo = 0;
+      this.hud();
+      sound(this.newBest && score > 0 ? 'birthday' : 'delete');
+    },
+
+    update(dt) {
+      if (this.state === 'playing' && this.cur) {
+        const c = this.cur;
+        c.x += c.dir * c.speed * dt;
+        // bounce a little past each edge
+        if (c.x > W - c.w + 12) c.dir = -1;
+        if (c.x < -12) c.dir = 1;
+      }
+      for (const ch of this.chunks) {
+        ch.vy += 260 * dt;
+        ch.y += ch.vy * dt;
+      }
+      this.chunks = this.chunks.filter((ch) => ch.y - this.camY < H + 20);
+      // camera keeps the top of the stack in view
+      const target = Math.max(0, (this.layers.length - 11) * LH);
+      this.camY += (target - this.camY) * Math.min(1, dt * 6);
+    },
+
+    drawLayer(x, y, w, color) {
+      const sy = Math.round(y + this.camY);
+      sctx.fillStyle = color.body;
+      sctx.fillRect(Math.round(x), sy, Math.round(w), LH);
+      sctx.fillStyle = color.top;
+      sctx.fillRect(Math.round(x), sy, Math.round(w), 2);
+      sctx.fillStyle = '#38181a';
+      sctx.fillRect(Math.round(x), sy + LH - 1, Math.round(w), 1);
+    },
+
+    draw() {
+      sctx.fillStyle = '#faf2e6';
+      sctx.fillRect(0, 0, W, H);
+      sctx.fillStyle = '#ebd6c2';
+      const gridOff = Math.round(this.camY) % 16;
+      for (let x = 0; x < W; x += 16) sctx.fillRect(x, 0, 1, H);
+      for (let y = gridOff; y < H; y += 16) sctx.fillRect(0, y, W, 1);
+
+      // plate
+      const plateY = Math.round(BASE_Y + LH + this.camY);
+      sctx.fillStyle = '#d8cfc7';
+      sctx.fillRect(24, plateY, W - 48, 4);
+      sctx.fillStyle = '#b7aba1';
+      sctx.fillRect(40, plateY + 4, W - 80, 3);
+
+      this.layers.forEach((l, i) => this.drawLayer(l.x, BASE_Y - i * LH, l.w, l.color));
+      for (const ch of this.chunks) this.drawLayer(ch.x, ch.y, ch.w, ch.color);
+      if (this.state === 'playing' && this.cur) {
+        this.drawLayer(this.cur.x, BASE_Y - this.layers.length * LH, this.cur.w, this.cur.color);
+      }
+
+      if (this.state !== 'playing') {
+        sctx.fillStyle = 'rgba(107, 17, 21, 0.78)';
+        sctx.fillRect(0, 0, W, H);
+        const say = (str, y, size, color) => {
+          sctx.font = `${size}px "Press Start 2P", monospace`;
+          sctx.textAlign = 'center';
+          sctx.fillStyle = color;
+          sctx.fillText(str, W / 2, y);
+        };
+        if (this.state === 'ready') {
+          say('CAKE STACK', 66, 10, '#fff8ee');
+          const demo = [SPONGE[2], SPONGE[1], SPONGE[0]];
+          demo.forEach((c, i) => {
+            sctx.fillStyle = c.body;
+            sctx.fillRect(56 + i * 4, 104 - i * 9, 48 - i * 8, 9);
+            sctx.fillStyle = c.top;
+            sctx.fillRect(56 + i * 4, 104 - i * 9, 48 - i * 8, 2);
+          });
+          say('drop each layer', 128, 5, '#ffb3be');
+          say('right on top!', 138, 5, '#ffb3be');
+          say('TAP / SPACE TO START', 162, 5, '#ffd66b');
+        } else {
+          say('TIMBER!', 70, 10, '#fff8ee');
+          say(`${this.score()} LAYERS`, 96, 7, '#ffd66b');
+          if (this.newBest && this.score() > 0) say('NEW BEST!', 112, 6, '#ffb3be');
+          say('TAP / SPACE TO RETRY', 150, 5, '#ffd66b');
+        }
+      }
+    },
+  };
+
+  stackCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    stack.drop();
+  });
 
   updateHud();
 })();
