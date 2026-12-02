@@ -481,16 +481,26 @@ function isValidBirthday(value) {
   return day <= daysInMonth;
 }
 
-// Allowed avatar options; keep in sync with AVATAR_OPTIONS in public/app.js
+// Allowed avatar options (first = fallback); keep in sync with AVATAR_PALETTE in public/app.js
 const AVATAR_OPTIONS = {
-  skin: ['porcelain', 'peach', 'tan', 'brown', 'deep'],
-  hair: ['black', 'brown', 'auburn', 'blonde', 'pink'],
-  hairStyle: ['long', 'bob', 'bun', 'curly'],
-  top: ['cream', 'pink', 'black', 'green', 'blue'],
-  accessory: ['none', 'bow', 'glasses', 'headphones', 'star'],
+  skin: ['tan', 'porcelain', 'light', 'peach', 'golden', 'olive', 'brown', 'cocoa', 'deep'],
+  hair: ['black', 'brown', 'auburn', 'ginger', 'blonde', 'platinum', 'pink', 'lavender', 'teal', 'grey'],
+  hairStyle: ['long', 'bob', 'bun', 'curly', 'wavy', 'pigtails', 'ponytail', 'spacebuns', 'braids', 'pixie', 'afro'],
+  eyes: ['dots', 'lashes', 'sparkly', 'happy', 'wink', 'sleepy'],
+  face: ['blush', 'rosy', 'freckles', 'mole', 'none'],
+  mouth: ['smile', 'grin', 'cat', 'o', 'tongue'],
+  eyewear: ['none', 'glasses', 'round', 'sunnies', 'hearts'],
+  accessory: ['none', 'bow', 'star', 'flower', 'headphones', 'beanie', 'catears', 'crown', 'halo'],
+  ears: ['none', 'studs', 'hoops', 'pearls', 'hearts'],
+  top: ['cream', 'pink', 'red', 'yellow', 'green', 'blue', 'lavender', 'brown', 'black'],
+  outfit: ['tee', 'collar', 'stripes', 'hoodie', 'overalls', 'heart'],
 };
 
 function sanitizeAvatar(input) {
+  // Older avatars kept glasses under "accessory"; they now have their own slot
+  if (input.accessory === 'glasses') {
+    input = { ...input, accessory: 'none', eyewear: input.eyewear || 'glasses' };
+  }
   const out = {};
   for (const [key, allowed] of Object.entries(AVATAR_OPTIONS)) {
     out[key] = allowed.includes(input[key]) ? input[key] : allowed[0];

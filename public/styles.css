@@ -1976,3 +1976,93 @@ body.is-birthday .hero-card {
   .birthday-banner-text { gap: 8px; padding: 8px 12px; }
   .birthday-banner-text svg { width: 22px; height: 22px; }
 }
+
+/* ---------------- Avatar builder: tabs + picture choices ---------------- */
+.avatar-builder {
+  align-items: start;
+}
+
+.avatar-options {
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.avatar-tab {
+  font-family: var(--font-pixel);
+  font-size: 0.6rem;
+  letter-spacing: 0.04em;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 248, 238, 0.45);
+  background: rgba(56, 14, 17, 0.25);
+  color: var(--ink-cream);
+  cursor: pointer;
+}
+
+.avatar-tab:hover {
+  background: rgba(255, 248, 238, 0.14);
+}
+
+.avatar-tab.active {
+  background: var(--card-cream);
+  color: var(--crimson);
+  border-color: var(--card-cream);
+}
+
+.avatar-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(56, 14, 17, 0.28);
+  min-height: 72px;
+  align-content: flex-start;
+}
+
+.avatar-choices.is-colors .swatch {
+  width: 30px;
+  height: 30px;
+}
+
+.avatar-thumb {
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 248, 238, 0.35);
+  background: var(--crimson);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.avatar-thumb:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 248, 238, 0.8);
+}
+
+.avatar-thumb.selected {
+  border-color: var(--ink-cream);
+  background: var(--crimson-soft);
+  box-shadow: 0 0 0 3px var(--crimson-deep), 0 0 0 5px var(--ink-cream);
+}
+
+.avatar-shuffle {
+  align-self: flex-start;
+}
+
+@media (max-width: 720px) {
+  .avatar-thumb {
+    width: 50px;
+    height: 50px;
+  }
+}

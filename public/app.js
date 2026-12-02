@@ -337,30 +337,70 @@
 
 
   // ---------------- Pixel Avatars ----------------
-  // Keep in sync with AVATAR_OPTIONS in server.js
+  // Every part is drawn on a 16×16 pixel grid. Keep option keys in sync with AVATAR_OPTIONS in server.js.
+  // Colour parts map key → hex; the rest map key → label (shown as a tooltip on the picture buttons).
   const AVATAR_PALETTE = {
-    skin: { porcelain: '#fbe3d6', peach: '#f3c6a5', tan: '#d9a27a', brown: '#a8714f', deep: '#6e452f' },
-    hair: { black: '#2a1112', brown: '#5b3524', auburn: '#8e3b22', blonde: '#e3b25c', pink: '#ff8fa3' },
-    hairStyle: { long: 'Long', bob: 'Bob', bun: 'Bun', curly: 'Curly' },
-    top: { cream: '#fff8ee', pink: '#ffb3be', black: '#38181a', green: '#8fb573', blue: '#7fa7d9' },
-    accessory: { none: 'None', bow: 'Bow', glasses: 'Glasses', headphones: 'Phones', star: 'Star' },
+    skin: {
+      porcelain: '#fbe3d6', light: '#f6d3bd', peach: '#f3c6a5', golden: '#e8b48a', tan: '#d9a27a',
+      olive: '#c29266', brown: '#a8714f', cocoa: '#8a5a3c', deep: '#6e452f',
+    },
+    hair: {
+      black: '#2a1112', brown: '#5b3524', auburn: '#8e3b22', ginger: '#d4683a', blonde: '#e3b25c',
+      platinum: '#f3e6c4', pink: '#ff8fa3', lavender: '#b9a1f0', teal: '#5fb3a8', grey: '#a9a3a1',
+    },
+    hairStyle: {
+      long: 'Long', bob: 'Bob', bun: 'Top bun', curly: 'Curly', wavy: 'Wavy', pigtails: 'Pigtails',
+      ponytail: 'Ponytail', spacebuns: 'Space buns', braids: 'Braids', pixie: 'Pixie', afro: 'Afro',
+    },
+    eyes: { dots: 'Dots', lashes: 'Lashes', sparkly: 'Sparkly', happy: 'Happy', wink: 'Wink', sleepy: 'Sleepy' },
+    face: { blush: 'Blush', rosy: 'Rosy', freckles: 'Freckles', mole: 'Beauty mark', none: 'None' },
+    mouth: { smile: 'Smile', grin: 'Grin', cat: 'Cute', o: 'Ooh', tongue: 'Tongue out' },
+    eyewear: { none: 'None', glasses: 'Glasses', round: 'Round', sunnies: 'Sunnies', hearts: 'Heart shades' },
+    accessory: {
+      none: 'None', bow: 'Bow', star: 'Star clip', flower: 'Flower', headphones: 'Headphones',
+      beanie: 'Beanie', catears: 'Cat ears', crown: 'Crown', halo: 'Halo',
+    },
+    ears: { none: 'None', studs: 'Studs', hoops: 'Hoops', pearls: 'Pearls', hearts: 'Hearts' },
+    top: {
+      cream: '#fff8ee', pink: '#ffb3be', red: '#ff5866', yellow: '#ffe08a', green: '#8fb573',
+      blue: '#7fa7d9', lavender: '#c9b6ff', brown: '#8a5a44', black: '#38181a',
+    },
+    outfit: { tee: 'Tee', collar: 'Collar', stripes: 'Stripes', hoodie: 'Hoodie', overalls: 'Overalls', heart: 'Heart print' },
   };
-  const AVATAR_PART_LABELS = { skin: 'Skin', hair: 'Hair', hairStyle: 'Style', top: 'Top', accessory: 'Extra' };
+  const COLOR_PARTS = new Set(['skin', 'hair', 'top']);
+  // Close-up framing for previews of small face details
+  const THUMB_CROPS = { eyes: '3 4 10 8', face: '3 4 10 8', mouth: '3 4 10 8', eyewear: '3 4 10 8', ears: '1 4 14 8' };
+  const AVATAR_PART_LABELS = {
+    skin: 'Skin', hair: 'Hair', hairStyle: 'Style', eyes: 'Eyes', face: 'Face', mouth: 'Mouth',
+    eyewear: 'Glasses', accessory: 'Head', ears: 'Ears', top: 'Top', outfit: 'Outfit',
+  };
+  // Which part the swatch / picture previews show for each tab
+  const AVATAR_TAB_ORDER = ['skin', 'hairStyle', 'hair', 'eyes', 'face', 'mouth', 'eyewear', 'accessory', 'ears', 'outfit', 'top'];
 
+  const AVATAR_BASE = {
+    skin: 'tan', hair: 'black', hairStyle: 'long', eyes: 'dots', face: 'blush', mouth: 'smile',
+    eyewear: 'none', accessory: 'none', ears: 'none', top: 'cream', outfit: 'tee',
+  };
   const DEFAULT_AVATARS = {
-    ammu: { skin: 'tan', hair: 'black', hairStyle: 'long', top: 'green', accessory: 'bow' },
-    sejal: { skin: 'tan', hair: 'black', hairStyle: 'bob', top: 'pink', accessory: 'star' },
-    seli: { skin: 'tan', hair: 'brown', hairStyle: 'bun', top: 'black', accessory: 'headphones' },
-    pranjali: { skin: 'tan', hair: 'black', hairStyle: 'curly', top: 'cream', accessory: 'glasses' },
+    ammu: { ...AVATAR_BASE, hairStyle: 'long', top: 'green', accessory: 'bow' },
+    sejal: { ...AVATAR_BASE, hairStyle: 'bob', top: 'pink', accessory: 'star' },
+    seli: { ...AVATAR_BASE, hair: 'brown', hairStyle: 'bun', top: 'black', accessory: 'headphones' },
+    pranjali: { ...AVATAR_BASE, hairStyle: 'curly', eyewear: 'glasses' },
   };
 
   function getAvatar(friend) {
     const presets = Object.values(DEFAULT_AVATARS);
     const hash = [...String(friend.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
     const base = DEFAULT_AVATARS[friend.id] || presets[hash % presets.length];
+    const saved = { ...(friend.avatar || {}) };
+    // Older avatars kept glasses under "accessory"; they now have their own slot
+    if (saved.accessory === 'glasses') {
+      saved.accessory = 'none';
+      if (!saved.eyewear) saved.eyewear = 'glasses';
+    }
     const out = {};
     for (const key of Object.keys(AVATAR_PALETTE)) {
-      const value = friend.avatar && friend.avatar[key];
+      const value = saved[key];
       out[key] = value in AVATAR_PALETTE[key] ? value : base[key];
     }
     return out;
@@ -370,66 +410,250 @@
     return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
   }
 
-  function renderAvatarSvg(avatar, size = 64, { partyHat = false } = {}) {
+  const SHADE = 'rgba(42,17,18,0.28)'; // darker overlay for braids, hoodie folds, etc.
+  const SHINE = 'rgba(255,255,255,0.55)';
+
+  function drawHairBack(style, hair, p) {
+    switch (style) {
+      case 'long':
+        p.push(px(3, 3, 10, 10, hair));
+        break;
+      case 'bob':
+        p.push(px(3, 3, 10, 7, hair));
+        break;
+      case 'bun':
+        p.push(px(6, 0, 4, 2, hair), px(4, 2, 8, 3, hair));
+        break;
+      case 'curly':
+        p.push(px(3, 2, 10, 9, hair), px(2, 4, 1, 5, hair), px(13, 4, 1, 5, hair), px(4, 1, 2, 1, hair), px(7, 1, 2, 1, hair), px(10, 1, 2, 1, hair));
+        break;
+      case 'wavy':
+        p.push(px(2, 3, 12, 9, hair), px(2, 12, 2, 1, hair), px(5, 12, 2, 1, hair), px(9, 12, 2, 1, hair), px(12, 12, 2, 1, hair), px(1, 6, 1, 4, hair), px(14, 6, 1, 4, hair));
+        break;
+      case 'pigtails':
+        p.push(px(4, 2, 8, 3, hair), px(1, 4, 3, 6, hair), px(12, 4, 3, 6, hair), px(2, 10, 2, 1, hair), px(12, 10, 2, 1, hair), px(3, 4, 1, 1, '#ff5866'), px(12, 4, 1, 1, '#ff5866'));
+        break;
+      case 'ponytail':
+        p.push(px(4, 2, 8, 3, hair), px(12, 2, 2, 2, hair), px(13, 4, 2, 7, hair), px(12, 2, 1, 1, '#ff5866'));
+        break;
+      case 'spacebuns':
+        p.push(px(4, 2, 8, 3, hair), px(2, 0, 4, 3, hair), px(10, 0, 4, 3, hair), px(3, 0, 1, 1, SHINE), px(11, 0, 1, 1, SHINE));
+        break;
+      case 'braids':
+        p.push(px(4, 2, 8, 3, hair), px(3, 4, 1, 1, hair), px(12, 4, 1, 1, hair));
+        break;
+      case 'pixie':
+        p.push(px(4, 2, 8, 3, hair), px(3, 3, 1, 3, hair), px(12, 3, 1, 3, hair));
+        break;
+      case 'afro':
+        p.push(px(3, 0, 10, 1, hair), px(2, 1, 12, 1, hair), px(1, 2, 14, 8, hair), px(2, 10, 12, 1, hair), px(3, 1, 1, 1, SHINE));
+        break;
+      default:
+        p.push(px(3, 3, 10, 10, hair));
+    }
+  }
+
+  function drawHairFront(style, hair, p) {
+    // Fringe
+    p.push(px(4, 3, 8, 1, hair), px(4, 4, 3, 1, hair), px(9, 4, 3, 1, hair), px(4, 5, 1, 2, hair), px(11, 5, 1, 2, hair));
+    if (style === 'long') p.push(px(3, 5, 1, 8, hair), px(12, 5, 1, 8, hair));
+    if (style === 'wavy') p.push(px(3, 5, 1, 7, hair), px(12, 5, 1, 7, hair));
+    if (style === 'braids') {
+      for (const x of [3, 12]) {
+        p.push(px(x, 5, 1, 9, hair));
+        for (let y = 6; y < 14; y += 2) p.push(px(x, y, 1, 1, SHADE));
+        p.push(px(x, 13, 1, 1, '#ff5866'));
+      }
+    }
+  }
+
+  function drawOutfit(outfit, top, skin, p) {
+    // Shoulders + neck
+    p.push(px(3, 13, 10, 3, top), px(2, 14, 12, 2, top), px(7, 11, 2, 2, skin));
+    switch (outfit) {
+      case 'collar':
+        p.push(px(5, 13, 2, 1, '#ffffff'), px(9, 13, 2, 1, '#ffffff'), px(6, 14, 1, 1, '#ffffff'), px(9, 14, 1, 1, '#ffffff'));
+        break;
+      case 'stripes':
+        p.push(px(3, 13, 10, 1, SHINE), px(2, 15, 12, 1, SHINE));
+        break;
+      case 'hoodie':
+        p.push(px(5, 12, 2, 1, top), px(9, 12, 2, 1, top), px(5, 12, 6, 1, SHADE), px(6, 13, 1, 3, '#fff8ee'), px(9, 13, 1, 3, '#fff8ee'));
+        break;
+      case 'overalls':
+        p.push(px(4, 13, 1, 3, '#4f6fa8'), px(11, 13, 1, 3, '#4f6fa8'), px(5, 14, 6, 2, '#4f6fa8'), px(5, 14, 1, 1, '#ffe08a'), px(10, 14, 1, 1, '#ffe08a'));
+        break;
+      case 'heart':
+        p.push(px(6, 13, 1, 1, '#ff5866'), px(9, 13, 1, 1, '#ff5866'), px(6, 14, 4, 1, '#ff5866'), px(7, 15, 2, 1, '#ff5866'));
+        break;
+      default:
+        break; // plain tee
+    }
+  }
+
+  function drawEyes(eyes, ink, p) {
+    switch (eyes) {
+      case 'lashes':
+        p.push(px(6, 7, 1, 1, ink), px(9, 7, 1, 1, ink), px(5, 6, 1, 1, ink), px(10, 6, 1, 1, ink));
+        break;
+      case 'sparkly':
+        p.push(px(5, 6, 2, 2, ink), px(9, 6, 2, 2, ink), px(5, 6, 1, 1, '#ffffff'), px(9, 6, 1, 1, '#ffffff'));
+        break;
+      case 'happy':
+        p.push(px(5, 7, 1, 1, ink), px(6, 6, 1, 1, ink), px(7, 7, 1, 1, ink), px(8, 7, 1, 1, ink), px(9, 6, 1, 1, ink), px(10, 7, 1, 1, ink));
+        break;
+      case 'wink':
+        p.push(px(6, 7, 1, 1, ink), px(9, 7, 2, 1, ink));
+        break;
+      case 'sleepy':
+        p.push(px(5, 7, 2, 1, ink), px(9, 7, 2, 1, ink));
+        break;
+      default:
+        p.push(px(6, 7, 1, 1, ink), px(9, 7, 1, 1, ink));
+    }
+  }
+
+  function drawFace(face, p) {
+    const blush = '#ff8f9c';
+    if (face === 'blush') p.push(px(5, 8, 1, 1, blush), px(10, 8, 1, 1, blush));
+    if (face === 'rosy') p.push(px(4, 8, 2, 1, blush), px(10, 8, 2, 1, blush));
+    if (face === 'freckles') p.push(px(5, 8, 1, 1, '#b06a4a'), px(6, 9, 1, 1, '#b06a4a'), px(10, 8, 1, 1, '#b06a4a'), px(9, 9, 1, 1, '#b06a4a'));
+    if (face === 'mole') p.push(px(5, 8, 1, 1, blush), px(10, 8, 1, 1, blush), px(10, 9, 1, 1, '#2a1112'));
+  }
+
+  function drawMouth(mouth, p) {
+    const lip = '#c2414c';
+    switch (mouth) {
+      case 'grin':
+        p.push(px(6, 9, 4, 1, lip), px(7, 9, 2, 1, '#ffffff'), px(7, 10, 2, 1, lip));
+        break;
+      case 'cat':
+        p.push(px(6, 9, 1, 1, lip), px(7, 10, 2, 1, lip), px(9, 9, 1, 1, lip));
+        break;
+      case 'o':
+        p.push(px(7, 9, 2, 2, lip), px(7.5, 9.5, 1, 1, '#7a1f28'));
+        break;
+      case 'tongue':
+        p.push(px(6, 9, 4, 1, lip), px(8, 10, 1, 1, '#ff8f9c'));
+        break;
+      default:
+        p.push(px(7, 9, 2, 1, lip));
+    }
+  }
+
+  function drawEars(ears, p) {
+    const gold = '#ffd166';
+    if (ears === 'studs') p.push(px(3, 8, 1, 1, gold), px(12, 8, 1, 1, gold));
+    if (ears === 'hoops') p.push(px(3, 8, 1, 2, gold), px(2, 9, 1, 1, gold), px(12, 8, 1, 2, gold), px(13, 9, 1, 1, gold));
+    if (ears === 'pearls') p.push(px(3, 8, 1, 1, '#ffffff'), px(12, 8, 1, 1, '#ffffff'));
+    if (ears === 'hearts') p.push(px(3, 8, 1, 1, '#ff5866'), px(3, 9, 1, 1, '#ff5866'), px(12, 8, 1, 1, '#ff5866'), px(12, 9, 1, 1, '#ff5866'));
+  }
+
+  // Glasses are drawn in two passes: lens tint under the eyes, frames over them.
+  // Each lens is a 4×3 frame around an eye (eyes sit at x=6 and x=9, row 7); the frames touch to form the bridge.
+  const LENS = 'rgba(214, 236, 255, 0.75)';
+
+  function drawEyewearUnder(eyewear, p) {
+    if (eyewear === 'glasses' || eyewear === 'round') {
+      p.push(px(5, 7, 2, 1, LENS), px(9, 7, 2, 1, LENS));
+    }
+  }
+
+  function drawEyewearOver(eyewear, ink, p) {
+    if (eyewear === 'glasses') {
+      const f = '#3a2326';
+      p.push(
+        px(4, 6, 4, 1, f), px(4, 8, 4, 1, f), px(4, 7, 1, 1, f), px(7, 7, 1, 1, f),
+        px(8, 6, 4, 1, f), px(8, 8, 4, 1, f), px(8, 7, 1, 1, f), px(11, 7, 1, 1, f),
+        px(3, 7, 1, 1, f), px(12, 7, 1, 1, f),
+        px(5, 6, 1, 1, '#6b4a4d'), px(9, 6, 1, 1, '#6b4a4d') // tiny highlight on the frame
+      );
+    }
+    if (eyewear === 'round') {
+      const f = '#c58b4a';
+      p.push(
+        px(5, 6, 2, 1, f), px(5, 8, 2, 1, f), px(4, 7, 1, 1, f), px(7, 7, 1, 1, f),
+        px(9, 6, 2, 1, f), px(9, 8, 2, 1, f), px(8, 7, 1, 1, f), px(11, 7, 1, 1, f),
+        px(3, 7, 1, 1, f), px(12, 7, 1, 1, f)
+      );
+    }
+    if (eyewear === 'sunnies') {
+      p.push(
+        px(4, 6, 4, 2, ink), px(8, 6, 4, 2, ink), px(5, 8, 2, 1, ink), px(9, 8, 2, 1, ink),
+        px(3, 6, 1, 1, ink), px(12, 6, 1, 1, ink),
+        px(5, 6, 1, 1, SHINE), px(9, 6, 1, 1, SHINE)
+      );
+    }
+    if (eyewear === 'hearts') {
+      const c = '#ff5866';
+      for (const x of [4, 8]) {
+        p.push(px(x, 6, 1, 1, c), px(x + 3, 6, 1, 1, c), px(x, 7, 4, 1, c), px(x + 1, 8, 2, 1, c));
+      }
+      p.push(px(3, 7, 1, 1, c), px(12, 7, 1, 1, c), px(4, 7, 1, 1, SHINE), px(8, 7, 1, 1, SHINE));
+    }
+  }
+
+  function drawHeadAccessory(accessory, hair, ink, p) {
+    switch (accessory) {
+      case 'bow':
+        p.push(px(10, 1, 2, 2, '#ff5866'), px(13, 1, 2, 2, '#ff5866'), px(12, 2, 1, 1, '#d32b37'));
+        break;
+      case 'star':
+        p.push(px(11, 1, 1, 3, '#ffe08a'), px(10, 2, 3, 1, '#ffe08a'));
+        break;
+      case 'flower':
+        p.push(px(11, 1, 1, 1, '#ffffff'), px(10, 2, 1, 1, '#ffffff'), px(12, 2, 1, 1, '#ffffff'), px(11, 3, 1, 1, '#ffffff'), px(11, 2, 1, 1, '#ffd166'));
+        break;
+      case 'headphones':
+        p.push(px(3, 1, 10, 1, ink), px(2, 2, 1, 4, ink), px(13, 2, 1, 4, ink), px(1, 6, 3, 3, '#ff5866'), px(12, 6, 3, 3, '#ff5866'));
+        break;
+      case 'beanie':
+        p.push(px(7, 0, 2, 1, '#fff8ee'), px(5, 1, 6, 1, '#ff5866'), px(4, 2, 8, 1, '#ff5866'), px(3, 3, 10, 1, '#d32b37'), px(4, 3, 1, 1, SHADE), px(7, 3, 1, 1, SHADE), px(10, 3, 1, 1, SHADE));
+        break;
+      case 'catears':
+        p.push(px(3, 0, 2, 3, hair), px(11, 0, 2, 3, hair), px(4, 1, 1, 1, '#ffb3be'), px(11, 1, 1, 1, '#ffb3be'));
+        break;
+      case 'crown':
+        p.push(px(5, 2, 6, 1, '#ffd166'), px(5, 0, 1, 2, '#ffd166'), px(7, 0, 2, 2, '#ffd166'), px(10, 0, 1, 2, '#ffd166'), px(7, 1, 2, 1, '#ff5866'));
+        break;
+      case 'halo':
+        p.push(px(5, 0, 6, 1, '#ffe08a'), px(4, 1, 1, 1, '#ffe08a'), px(11, 1, 1, 1, '#ffe08a'));
+        break;
+      default:
+        break;
+    }
+  }
+
+  // crop: optional viewBox to zoom in (used for close-up previews of face details)
+  function renderAvatarSvg(avatar, size = 64, { partyHat = false, crop = null } = {}) {
     const skin = AVATAR_PALETTE.skin[avatar.skin];
     const hair = AVATAR_PALETTE.hair[avatar.hair];
     const top = AVATAR_PALETTE.top[avatar.top];
     const ink = '#2a1112';
-    const blush = '#ff8f9c';
-    const parts = [];
+    const p = [];
 
-    // Hair behind the head
-    if (avatar.hairStyle === 'long') parts.push(px(3, 3, 10, 10, hair));
-    if (avatar.hairStyle === 'bob') parts.push(px(3, 3, 10, 7, hair));
-    if (avatar.hairStyle === 'curly') {
-      parts.push(px(3, 2, 10, 9, hair), px(2, 4, 1, 5, hair), px(13, 4, 1, 5, hair), px(4, 1, 2, 1, hair), px(7, 1, 2, 1, hair), px(10, 1, 2, 1, hair));
-    }
-    if (avatar.hairStyle === 'bun') parts.push(px(6, 0, 4, 2, hair), px(4, 2, 8, 3, hair));
+    drawHairBack(avatar.hairStyle, hair, p);
+    drawOutfit(avatar.outfit, top, skin, p);
+    p.push(px(4, 4, 8, 7, skin)); // face
+    drawFace(avatar.face, p);
+    drawHairFront(avatar.hairStyle, hair, p);
+    drawEyewearUnder(avatar.eyewear, p);
+    drawEyes(avatar.eyes, ink, p);
+    drawMouth(avatar.mouth, p);
+    drawEars(avatar.ears, p);
+    drawEyewearOver(avatar.eyewear, ink, p);
 
-    // Shoulders / top + neck
-    parts.push(px(3, 13, 10, 3, top), px(2, 14, 12, 2, top), px(7, 11, 2, 2, skin));
-
-    // Face
-    parts.push(px(4, 4, 8, 7, skin));
-    // Fringe
-    parts.push(px(4, 3, 8, 1, hair), px(4, 4, 3, 1, hair), px(9, 4, 3, 1, hair), px(4, 5, 1, 2, hair), px(11, 5, 1, 2, hair));
-    if (avatar.hairStyle === 'long') parts.push(px(3, 5, 1, 8, hair), px(12, 5, 1, 8, hair));
-    // Eyes, blush, smile
-    parts.push(px(6, 7, 1, 1, ink), px(9, 7, 1, 1, ink), px(5, 8, 1, 1, blush), px(10, 8, 1, 1, blush), px(7, 9, 2, 1, '#c2414c'));
-
-    // Accessories (the party hat replaces anything worn on top of the head)
-    const onHead = avatar.accessory === 'bow' || avatar.accessory === 'star' || avatar.accessory === 'headphones';
+    // The party hat replaces anything worn on top of the head
     if (partyHat) {
-      parts.push(
-        px(7, -3, 2, 1, '#ffe08a'),
-        px(7, -2, 2, 1, '#ff5866'),
-        px(6, -1, 4, 1, '#7fa7d9'),
-        px(6, 0, 4, 1, '#ff5866'),
-        px(5, 1, 6, 1, '#ffe08a'),
-        px(5, 2, 6, 1, '#ff5866')
+      p.push(
+        px(7, -3, 2, 1, '#ffe08a'), px(7, -2, 2, 1, '#ff5866'), px(6, -1, 4, 1, '#7fa7d9'),
+        px(6, 0, 4, 1, '#ff5866'), px(5, 1, 6, 1, '#ffe08a'), px(5, 2, 6, 1, '#ff5866')
       );
+    } else {
+      drawHeadAccessory(avatar.accessory, hair, ink, p);
     }
-    if (partyHat && onHead) {
-      // skip: no room under the hat
-    } else if (avatar.accessory === 'bow') {
-      parts.push(px(10, 1, 2, 2, '#ff5866'), px(13, 1, 2, 2, '#ff5866'), px(12, 2, 1, 1, '#d32b37'));
-    }
-    else if (avatar.accessory === 'star') {
-      parts.push(px(11, 1, 1, 3, '#ffe08a'), px(10, 2, 3, 1, '#ffe08a'));
-    }
-    if (avatar.accessory === 'glasses') {
-      parts.push(
-        `<rect x="5.25" y="6.25" width="2.5" height="2" fill="rgba(255,255,255,0.25)" stroke="${ink}" stroke-width="0.5"/>`,
-        `<rect x="8.25" y="6.25" width="2.5" height="2" fill="rgba(255,255,255,0.25)" stroke="${ink}" stroke-width="0.5"/>`,
-        px(7.75, 6.75, 0.5, 0.5, ink)
-      );
-    }
-    if (avatar.accessory === 'headphones' && !partyHat) {
-      parts.push(px(3, 1, 10, 1, ink), px(2, 2, 1, 4, ink), px(13, 2, 1, 4, ink), px(1, 6, 3, 3, '#ff5866'), px(12, 6, 3, 3, '#ff5866'));
-    }
-
-    const viewBox = partyHat ? '0 -3 16 19' : '0 0 16 16';
-    return `<svg class="pixel-avatar" viewBox="${viewBox}" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${parts.join('')}</svg>`;
+    const viewBox = crop || (partyHat ? '0 -3 16 19' : '0 0 16 16');
+    return `<svg class="pixel-avatar" viewBox="${viewBox}" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${p.join('')}</svg>`;
   }
 
 
@@ -970,6 +1194,7 @@
     profileRank.value = friend.cardRank || 'A';
     document.getElementById('taglineModalTitle').textContent = `${friend.name}'s Profile`;
     draftAvatar = getAvatar(friend);
+    activeAvatarTab = 'skin';
     const [mm, dd] = (friend.birthday || '').split('-');
     birthdayMonth.value = mm || '';
     fillBirthdayDays(dd || '');
@@ -990,25 +1215,56 @@
     birthdayDay.value = keep && Number(keep) <= max ? keep : '';
   }
 
+  let activeAvatarTab = 'skin';
+
   function renderAvatarBuilder() {
     avatarPreview.innerHTML = renderAvatarSvg(draftAvatar, 112);
-    avatarOptions.innerHTML = Object.entries(AVATAR_PALETTE)
-      .map(([part, choices]) => {
-        const isColor = part === 'skin' || part === 'hair' || part === 'top';
-        const buttons = Object.entries(choices)
-          .map(([key, val]) => {
-            const selected = draftAvatar[part] === key;
-            return isColor
-              ? `<button type="button" class="swatch ${selected ? 'selected' : ''}" data-part="${part}" data-value="${key}" style="--swatch:${val}" title="${key}" aria-label="${AVATAR_PART_LABELS[part]}: ${key}" aria-pressed="${selected}"></button>`
-              : `<button type="button" class="option-chip ${selected ? 'selected' : ''}" data-part="${part}" data-value="${key}" aria-pressed="${selected}">${val}</button>`;
-          })
-          .join('');
-        return `<div class="avatar-option-row"><span class="avatar-option-label">${AVATAR_PART_LABELS[part]}</span><div class="avatar-option-choices">${buttons}</div></div>`;
+
+    const tabs = AVATAR_TAB_ORDER.map((part) => {
+      const active = part === activeAvatarTab;
+      return `<button type="button" class="avatar-tab ${active ? 'active' : ''}" data-tab="${part}" role="tab" aria-selected="${active}">${AVATAR_PART_LABELS[part]}</button>`;
+    }).join('');
+
+    const part = activeAvatarTab;
+    const choices = Object.entries(AVATAR_PALETTE[part])
+      .map(([key, val]) => {
+        const selected = draftAvatar[part] === key;
+        const name = COLOR_PARTS.has(part) ? key : val;
+        const common = `data-part="${part}" data-value="${key}" title="${escapeHtml(name)}" aria-label="${AVATAR_PART_LABELS[part]}: ${escapeHtml(name)}" aria-pressed="${selected}"`;
+        if (COLOR_PARTS.has(part)) {
+          return `<button type="button" class="swatch ${selected ? 'selected' : ''}" ${common} style="--swatch:${val}"></button>`;
+        }
+        // Picture button: the avatar as it would look with this option
+        return `<button type="button" class="avatar-thumb ${selected ? 'selected' : ''}" ${common}>${renderAvatarSvg({ ...draftAvatar, [part]: key }, 44, { crop: THUMB_CROPS[part] || null })}</button>`;
       })
       .join('');
+
+    avatarOptions.innerHTML = `
+      <div class="avatar-tabs" role="tablist">${tabs}</div>
+      <div class="avatar-choices ${COLOR_PARTS.has(part) ? 'is-colors' : 'is-pictures'}">${choices}</div>
+      <button type="button" class="mini-pixel-btn avatar-shuffle" data-shuffle title="Random look">🎲 Shuffle</button>`;
   }
 
   avatarOptions.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab]');
+    if (tab) {
+      activeAvatarTab = tab.dataset.tab;
+      renderAvatarBuilder();
+      if (window.PassSound) window.PassSound.play('click');
+      return;
+    }
+    if (e.target.closest('[data-shuffle]')) {
+      const pick = (obj) => {
+        const keys = Object.keys(obj);
+        return keys[Math.floor(Math.random() * keys.length)];
+      };
+      const next = {};
+      for (const key of Object.keys(AVATAR_PALETTE)) next[key] = pick(AVATAR_PALETTE[key]);
+      draftAvatar = next;
+      renderAvatarBuilder();
+      if (window.PassSound) window.PassSound.play('select');
+      return;
+    }
     const btn = e.target.closest('[data-part]');
     if (!btn) return;
     draftAvatar = { ...draftAvatar, [btn.dataset.part]: btn.dataset.value };
