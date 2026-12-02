@@ -1,9 +1,9 @@
 // Tiny 8-bit sound synth for PASS. No audio files: every sound is built with Web Audio.
-// Muted by default; the choice is remembered in localStorage.
+// On by default; the choice is remembered in localStorage.
 (() => {
   const STORAGE_KEY = 'pass_sound_on';
   let ctx = null;
-  let enabled = localStorage.getItem(STORAGE_KEY) === '1';
+  let enabled = localStorage.getItem(STORAGE_KEY) !== '0'; // on by default
 
   function getCtx() {
     if (!ctx) {

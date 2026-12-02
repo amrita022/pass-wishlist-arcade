@@ -23,6 +23,7 @@ const MIME_TYPES = {
 
 const DEFAULT_DATA = {
   clubName: 'PASS',
+  heroTitle: 'OUR WISHLIST ARCADE',
   friends: [
     {
       id: 'ammu',
@@ -321,6 +322,44 @@ function sanitizeText(value, maxLen) {
   return value.trim().slice(0, maxLen);
 }
 
+const VALID_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'LUCKY'];
+const MAX_FRIENDS = 12;
+
+function makeFriendId(name) {
+  const slug = String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20);
+  return `${slug || 'friend'}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+// ---------------- Live updates (Server-Sent Events) ----------------
+const sseClients = new Set();
+let dataVersion = Date.now();
+
+function broadcastUpdate() {
+  dataVersion = Date.now();
+  const payload = `event: update\ndata: ${JSON.stringify({ version: dataVersion })}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(payload);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+// Watch the data file too, so changes written by another server process (or by hand) also go live.
+let watchDebounce = null;
+function watchDataFile() {
+  fs.watchFile(DATA_FILE, { interval: 500 }, (curr, prev) => {
+    if (curr.mtimeMs === prev.mtimeMs) return;
+    clearTimeout(watchDebounce);
+    watchDebounce = setTimeout(broadcastUpdate, 80);
+  });
+}
+
 function isValidBirthday(value) {
   const m = /^(\d{2})-(\d{2})$/.exec(value);
   if (!m) return false;
@@ -395,21 +434,92 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && pathname === '/api/import') {
     try {
       const body = await readBody(req, 1024 * 1024);
-      if (!body || !Array.isArray(body.friends) || body.friends.length !== 4) {
+      if (!body || !Array.isArray(body.friends) || body.friends.length < 1 || body.friends.length > MAX_FRIENDS) {
         return sendJson(res, 400, { error: 'Invalid wishlist backup format.' });
       }
-      const allowedIds = new Set(['ammu', 'sejal', 'seli', 'pranjali']);
-      const incomingIds = new Set(body.friends.map((f) => f && f.id));
-      for (const id of allowedIds) {
-        if (!incomingIds.has(id)) {
-          return sendJson(res, 400, { error: `Missing friend board: ${id}` });
+      const seen = new Set();
+      for (const f of body.friends) {
+        if (!f || typeof f.id !== 'string' || !/^[a-z0-9-]+$/.test(f.id) || seen.has(f.id) || !Array.isArray(f.items)) {
+          return sendJson(res, 400, { error: 'Invalid friend entry in backup.' });
         }
+        seen.add(f.id);
       }
       writeData(body);
       return sendJson(res, 200, body);
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Failed to import backup.' });
     }
+  }
+
+  // GET /api/events  (live updates)
+  if (req.method === 'GET' && pathname === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+    });
+    res.write(`event: hello\ndata: ${JSON.stringify({ version: dataVersion })}\n\n`);
+    sseClients.add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => {
+      clearInterval(ping);
+      sseClients.delete(res);
+    });
+    return undefined;
+  }
+
+  // PATCH /api/club  (group name + hero title)
+  if (req.method === 'PATCH' && pathname === '/api/club') {
+    try {
+      const body = await readBody(req);
+      const data = readData();
+      if (typeof body.clubName === 'string') data.clubName = sanitizeText(body.clubName, 40) || 'PASS';
+      if (typeof body.heroTitle === 'string') data.heroTitle = sanitizeText(body.heroTitle, 48) || 'OUR WISHLIST ARCADE';
+      writeData(data);
+      return sendJson(res, 200, { clubName: data.clubName, heroTitle: data.heroTitle });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // POST /api/friends  (add a friend)
+  if (req.method === 'POST' && pathname === '/api/friends') {
+    try {
+      const body = await readBody(req);
+      const name = sanitizeText(body.name, 24);
+      if (!name) return sendJson(res, 400, { error: 'Name is required' });
+      const data = readData();
+      if (data.friends.length >= MAX_FRIENDS) {
+        return sendJson(res, 400, { error: `You can have up to ${MAX_FRIENDS} friends` });
+      }
+      const friend = {
+        id: makeFriendId(name),
+        name,
+        cardRank: VALID_RANKS.includes(body.cardRank) ? body.cardRank : 'A',
+        tagline: '',
+        birthday: '',
+        avatar: body.avatar && typeof body.avatar === 'object' ? sanitizeAvatar(body.avatar) : undefined,
+        items: [],
+      };
+      if (!friend.avatar) delete friend.avatar;
+      data.friends.push(friend);
+      writeData(data);
+      return sendJson(res, 201, friend);
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // DELETE /api/friends/:friendId
+  const friendDeleteMatch = pathname.match(/^\/api\/friends\/([a-z0-9-]+)$/);
+  if (req.method === 'DELETE' && friendDeleteMatch) {
+    const data = readData();
+    const idx = data.friends.findIndex((f) => f.id === friendDeleteMatch[1]);
+    if (idx === -1) return sendJson(res, 404, { error: 'Friend not found' });
+    if (data.friends.length <= 1) return sendJson(res, 400, { error: 'Keep at least one friend' });
+    data.friends.splice(idx, 1);
+    writeData(data);
+    return sendJson(res, 200, { ok: true });
   }
 
   // PATCH /api/friends/:friendId
@@ -422,6 +532,14 @@ async function handleApi(req, res, pathname) {
       const friend = data.friends.find((f) => f.id === friendId);
       if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
 
+      if (typeof body.name === 'string') {
+        const name = sanitizeText(body.name, 24);
+        if (!name) return sendJson(res, 400, { error: 'Name is required' });
+        friend.name = name;
+      }
+      if (typeof body.cardRank === 'string' && VALID_RANKS.includes(body.cardRank)) {
+        friend.cardRank = body.cardRank;
+      }
       if (typeof body.tagline === 'string') {
         friend.tagline = sanitizeText(body.tagline, 120);
       }
@@ -568,6 +686,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 ensureDataFile();
+watchDataFile();
 server.listen(PORT, () => {
   console.log(`PASS running at http://localhost:${PORT}`);
 });

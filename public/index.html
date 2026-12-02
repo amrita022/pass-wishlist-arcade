@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PASS — Ammu, Sejal, Seli &amp; Pranjali</title>
+  <title>PASS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
@@ -76,7 +76,10 @@
         </svg>
       </div>
 
-      <h1 class="hero-pixel-title">OUR WISHLIST<br />ARCADE</h1>
+      <div class="hero-title-wrap">
+        <h1 class="hero-pixel-title" id="heroTitle">OUR WISHLIST ARCADE</h1>
+        <button type="button" id="editClubBtn" class="edit-tagline-btn hero-edit-btn" title="Edit group name & title" aria-label="Edit group name and title">✎</button>
+      </div>
 
       <!-- 4 Playing Cards (One for each friend!) -->
       <div class="playing-cards-row" id="playingCardsRow">
@@ -130,6 +133,7 @@
         </div>
 
         <div class="control-actions">
+          <span id="liveDot" class="live-dot" title="Connecting…"><i></i>LIVE</span>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -189,12 +193,7 @@
         <div class="form-row two-col">
           <div class="form-field">
             <label for="wishFriend">Whose Wishlist?</label>
-            <select id="wishFriend" required>
-              <option value="ammu">Ammu (A ♥)</option>
-              <option value="sejal">Sejal (Lucky ♥)</option>
-              <option value="seli">Seli (8 ♥)</option>
-              <option value="pranjali">Pranjali (4 ♥)</option>
-            </select>
+            <select id="wishFriend" required></select>
           </div>
           <div class="form-field">
             <label for="wishTag">Vibe / Priority</label>
@@ -262,13 +261,7 @@
         <input type="hidden" id="claimItemId" />
         <div class="form-field">
           <label for="claimedBySelect">Who's gifting / reserving it?</label>
-          <select id="claimedBySelect">
-            <option value="">No one yet (Unclaim)</option>
-            <option value="Ammu">Ammu</option>
-            <option value="Sejal">Sejal</option>
-            <option value="Seli">Seli</option>
-            <option value="Pranjali">Pranjali</option>
-          </select>
+          <select id="claimedBySelect"></select>
         </div>
         <label class="checkbox-row">
           <input type="checkbox" id="fulfilledCheckbox" />
@@ -298,6 +291,23 @@
 
         <div class="form-row two-col">
           <div class="form-field">
+            <label for="profileName">Name *</label>
+            <input id="profileName" type="text" maxlength="24" required placeholder="e.g. Ammu" />
+          </div>
+          <div class="form-field">
+            <label for="profileRank">Card</label>
+            <select id="profileRank">
+              <option value="A">A ♥</option><option value="2">2 ♥</option><option value="3">3 ♥</option>
+              <option value="4">4 ♥</option><option value="5">5 ♥</option><option value="6">6 ♥</option>
+              <option value="7">7 ♥</option><option value="8">8 ♥</option><option value="9">9 ♥</option>
+              <option value="10">10 ♥</option><option value="J">J ♥</option><option value="Q">Q ♥</option>
+              <option value="K">K ♥</option><option value="LUCKY">Lucky you ♥</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row two-col">
+          <div class="form-field">
             <label for="taglineInput">Note</label>
             <input id="taglineInput" type="text" maxlength="120" placeholder="e.g. Ring size 6 • loves matcha" />
           </div>
@@ -318,7 +328,32 @@
           </div>
         </div>
         <div class="modal-actions">
+          <button type="button" id="removeFriendBtn" class="mini-pixel-btn secondary danger-text">Remove friend</button>
+          <span class="modal-actions-spacer"></span>
           <button type="button" id="cancelTaglineBtn" class="mini-pixel-btn secondary">Cancel</button>
+          <button type="submit" class="pixel-start-btn small" id="profileSaveBtn">SAVE</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Group settings modal -->
+  <div id="clubModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clubModalTitle">
+    <div class="modal-arcade-box compact">
+      <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <button type="button" class="modal-close-btn" id="closeClubModalBtn" aria-label="Close modal">✕</button>
+      <div class="cursive-pill modal-cursive-header" id="clubModalTitle">Our Group</div>
+      <form id="clubForm" class="wish-form">
+        <div class="form-field">
+          <label for="clubNameInput">Group name</label>
+          <input id="clubNameInput" type="text" maxlength="40" required placeholder="PASS" />
+        </div>
+        <div class="form-field">
+          <label for="heroTitleInput">Big title</label>
+          <input id="heroTitleInput" type="text" maxlength="48" required placeholder="OUR WISHLIST ARCADE" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelClubBtn" class="mini-pixel-btn secondary">Cancel</button>
           <button type="submit" class="pixel-start-btn small">SAVE</button>
         </div>
       </form>

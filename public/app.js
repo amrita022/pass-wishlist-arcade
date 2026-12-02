@@ -1,8 +1,17 @@
 (() => {
   const LOCAL_STORAGE_KEY = 'our_wishlist_club_data_v1';
 
+  // Remember when this tab last changed data, so live updates from our own saves stay quiet
+  let lastOwnWriteAt = 0;
+  const rawFetch = window.fetch.bind(window);
+  function fetch(url, opts = {}) {
+    if (opts.method && opts.method !== 'GET') lastOwnWriteAt = Date.now();
+    return rawFetch(url, opts);
+  }
+
   const FALLBACK_DATA = {
     clubName: 'PASS',
+    heroTitle: 'OUR WISHLIST ARCADE',
     friends: [
       {
         id: 'ammu',
@@ -205,6 +214,12 @@
   const storageStatus = document.getElementById('storageStatus');
   const heroPillAll = document.getElementById('heroPillAll');
   const nextBirthdayChip = document.getElementById('nextBirthdayChip');
+  const heroTitleEl = document.getElementById('heroTitle');
+  const liveDot = document.getElementById('liveDot');
+  const clubModal = document.getElementById('clubModal');
+  const clubForm = document.getElementById('clubForm');
+  const clubNameInput = document.getElementById('clubNameInput');
+  const heroTitleInput = document.getElementById('heroTitleInput');
 
   // Wish Modal Elements
   const wishModal = document.getElementById('wishModal');
@@ -240,6 +255,9 @@
   const avatarOptions = document.getElementById('avatarOptions');
   const birthdayMonth = document.getElementById('birthdayMonth');
   const birthdayDay = document.getElementById('birthdayDay');
+  const profileName = document.getElementById('profileName');
+  const profileRank = document.getElementById('profileRank');
+  const removeFriendBtn = document.getElementById('removeFriendBtn');
   let draftAvatar = null;
 
   const exportBtn = document.getElementById('exportBtn');
@@ -326,6 +344,7 @@
       storageStatus.textContent = 'Offline browser mode (saved in localStorage)';
     }
     renderAll();
+    startLiveUpdates();
   }
 
   function tinyHeartSvg(size = 11) {
@@ -363,7 +382,9 @@
   };
 
   function getAvatar(friend) {
-    const base = DEFAULT_AVATARS[friend.id] || DEFAULT_AVATARS.ammu;
+    const presets = Object.values(DEFAULT_AVATARS);
+    const hash = [...String(friend.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const base = DEFAULT_AVATARS[friend.id] || presets[hash % presets.length];
     const out = {};
     for (const key of Object.keys(AVATAR_PALETTE)) {
       const value = friend.avatar && friend.avatar[key];
@@ -497,7 +518,7 @@
 
   function buildPlayingCardCenter(friend) {
     const avatarSvg = renderAvatarSvg(getAvatar(friend), 72);
-    if (friend.id === 'sejal') {
+    if (friend.cardRank === 'LUCKY') {
       return `
         <div class="lucky-inner-frame">
           <span class="lucky-word">LUCKY</span>
@@ -516,7 +537,7 @@
       .map((friend) => {
         const isSelected = state.selectedFriend === friend.id;
         const count = friend.items.length;
-        const isLucky = friend.id === 'sejal';
+        const isLucky = friend.cardRank === 'LUCKY';
         return `
           <button
             type="button"
@@ -543,9 +564,15 @@
           </button>
         `;
       })
-      .join('');
+      .join('') + `
+        <button type="button" class="playing-card-btn add-friend-card" id="addFriendCard" title="Add a friend" aria-label="Add a friend">
+          <div class="playing-card-face"><span class="add-friend-plus">+</span></div>
+          <span class="card-friend-caption">Add</span>
+        </button>`;
 
-    playingCardsRow.querySelectorAll('.playing-card-btn').forEach((btn) => {
+    document.getElementById('addFriendCard').addEventListener('click', () => openTaglineModal(null));
+
+    playingCardsRow.querySelectorAll('.playing-card-btn[data-friend-card]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-friend-card');
         selectFriend(state.selectedFriend === id ? 'all' : id);
@@ -811,8 +838,37 @@
     { once: true }
   );
 
+  function renderClub() {
+    const club = state.data.clubName || 'PASS';
+    heroTitleEl.textContent = state.data.heroTitle || 'OUR WISHLIST ARCADE';
+    const names = state.data.friends.map((f) => f.name);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0] || '';
+    document.title = list ? `${club} — ${list}` : club;
+  }
+
+  function renderFriendSelects() {
+    const keepWish = wishFriend.value;
+    wishFriend.innerHTML = state.data.friends
+      .map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`)
+      .join('');
+    if (state.data.friends.some((f) => f.id === keepWish)) wishFriend.value = keepWish;
+
+    const keepClaim = claimedBySelect.value;
+    const names = state.data.friends.map((f) => f.name);
+    if (keepClaim && !names.includes(keepClaim)) names.push(keepClaim);
+    claimedBySelect.innerHTML =
+      '<option value="">No one yet (Unclaim)</option>' +
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    claimedBySelect.value = keepClaim;
+  }
+
   function renderAll() {
     if (!state.data) return;
+    if (state.selectedFriend !== 'all' && !state.data.friends.some((f) => f.id === state.selectedFriend)) {
+      state.selectedFriend = 'all';
+    }
+    renderClub();
+    renderFriendSelects();
     renderPlayingCards();
     renderHud();
     renderBoards();
@@ -836,7 +892,7 @@
         ? defaultFriendId
         : state.selectedFriend !== 'all'
           ? state.selectedFriend
-          : 'ammu';
+          : state.data.friends[0].id;
     wishTag.value = 'Need ASAP';
     wishUrl.value = '';
     wishTitle.value = '';
@@ -881,6 +937,9 @@
     claimFriendId.value = friendId;
     claimItemId.value = itemId;
     claimItemPreview.textContent = `${friend.name}: ${item.title}`;
+    if (item.claimedBy && ![...claimedBySelect.options].some((o) => o.value === item.claimedBy)) {
+      claimedBySelect.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(item.claimedBy)}">${escapeHtml(item.claimedBy)}</option>`);
+    }
     claimedBySelect.value = item.claimedBy || '';
     fulfilledCheckbox.checked = Boolean(item.fulfilled);
     claimModal.classList.remove('hidden');
@@ -890,18 +949,31 @@
     claimModal.classList.add('hidden');
   }
 
+  // friendId = null opens the modal in "add a friend" mode
   function openTaglineModal(friendId) {
-    const friend = state.data.friends.find((f) => f.id === friendId);
+    const isNew = !friendId;
+    const friend = isNew
+      ? { id: `new-${state.data.friends.length}`, name: '', cardRank: 'A', tagline: '', birthday: '' }
+      : state.data.friends.find((f) => f.id === friendId);
     if (!friend) return;
-    taglineFriendId.value = friendId;
+    if (isNew && state.data.friends.length >= 12) {
+      showToast('You can have up to 12 friends');
+      return;
+    }
+    taglineFriendId.value = isNew ? '' : friendId;
     taglineInput.value = friend.tagline || '';
-    document.getElementById('taglineModalTitle').textContent = `${friend.name}'s Profile`;
+    profileName.value = friend.name || '';
+    profileRank.value = friend.cardRank || 'A';
+    removeFriendBtn.classList.toggle('hidden', isNew || state.data.friends.length <= 1);
+    document.getElementById('profileSaveBtn').textContent = isNew ? 'ADD' : 'SAVE';
+    document.getElementById('taglineModalTitle').textContent = isNew ? 'New Friend' : `${friend.name}'s Profile`;
     draftAvatar = getAvatar(friend);
     const [mm, dd] = (friend.birthday || '').split('-');
     birthdayMonth.value = mm || '';
     fillBirthdayDays(dd || '');
     renderAvatarBuilder();
     taglineModal.classList.remove('hidden');
+    if (isNew) profileName.focus();
   }
 
   function fillBirthdayDays(selected) {
@@ -1143,35 +1215,166 @@
   async function saveTaglineForm(e) {
     e.preventDefault();
     const friendId = taglineFriendId.value;
-    const tagline = taglineInput.value.trim();
-    const friend = state.data.friends.find((f) => f.id === friendId);
-    if (!friend) return;
-    const birthday = birthdayMonth.value && birthdayDay.value ? `${birthdayMonth.value}-${birthdayDay.value}` : '';
-    const avatar = { ...draftAvatar };
+    const isNew = !friendId;
+    const name = profileName.value.trim();
+    if (!name) {
+      showToast('Please enter a name');
+      return;
+    }
+    const profile = {
+      name,
+      cardRank: profileRank.value,
+      tagline: taglineInput.value.trim(),
+      birthday: birthdayMonth.value && birthdayDay.value ? `${birthdayMonth.value}-${birthdayDay.value}` : '',
+      avatar: { ...draftAvatar },
+    };
+
+    let friend = isNew ? null : state.data.friends.find((f) => f.id === friendId);
+    if (!isNew && !friend) return;
 
     if (state.backendAvailable) {
       try {
-        const res = await fetch(`/api/friends/${friendId}`, {
+        if (isNew) {
+          const res = await fetch('/api/friends', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, cardRank: profile.cardRank, avatar: profile.avatar }),
+          });
+          const created = await res.json();
+          if (!res.ok) throw new Error(created.error || 'Could not add friend');
+          friend = created;
+          state.data.friends.push(friend);
+        }
+        const res = await fetch(`/api/friends/${friend.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tagline, birthday, avatar }),
+          body: JSON.stringify(profile),
         });
-        if (!res.ok) throw new Error('Could not save profile');
+        const saved = await res.json();
+        if (!res.ok) throw new Error(saved.error || 'Could not save profile');
       } catch (err) {
         showToast(err.message);
         return;
       }
+    } else if (isNew) {
+      friend = { id: `friend-${Date.now().toString(36)}`, items: [] };
+      state.data.friends.push(friend);
     }
 
-    friend.tagline = tagline;
-    friend.birthday = birthday;
-    friend.avatar = avatar;
+    Object.assign(friend, profile);
     saveLocalData(state.data);
     closeTaglineModal();
     renderAll();
-    showToast(`${friend.name}'s profile saved!`);
+    showToast(isNew ? `Welcome, ${friend.name}!` : `${friend.name}'s profile saved!`);
     if (window.PassSound) window.PassSound.play('add');
   }
+
+  async function removeFriend() {
+    const friendId = taglineFriendId.value;
+    const friend = state.data.friends.find((f) => f.id === friendId);
+    if (!friend) return;
+    const count = friend.items.length;
+    const msg = count
+      ? `Remove ${friend.name} and their ${count} wish${count === 1 ? '' : 'es'}? This can't be undone.`
+      : `Remove ${friend.name}? This can't be undone.`;
+    if (!window.confirm(msg)) return;
+    if (state.backendAvailable) {
+      const res = await fetch(`/api/friends/${friendId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not remove friend');
+        return;
+      }
+    }
+    state.data.friends = state.data.friends.filter((f) => f.id !== friendId);
+    saveLocalData(state.data);
+    closeTaglineModal();
+    renderAll();
+    showToast(`${friend.name} removed`);
+    if (window.PassSound) window.PassSound.play('delete');
+  }
+
+  function openClubModal() {
+    clubNameInput.value = state.data.clubName || 'PASS';
+    heroTitleInput.value = state.data.heroTitle || 'OUR WISHLIST ARCADE';
+    clubModal.classList.remove('hidden');
+    clubNameInput.focus();
+  }
+
+  function closeClubModal() {
+    clubModal.classList.add('hidden');
+  }
+
+  async function saveClubForm(e) {
+    e.preventDefault();
+    const clubName = clubNameInput.value.trim() || 'PASS';
+    const heroTitle = heroTitleInput.value.trim() || 'OUR WISHLIST ARCADE';
+    if (state.backendAvailable) {
+      const res = await fetch('/api/club', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clubName, heroTitle }),
+      });
+      if (!res.ok) {
+        showToast('Could not save group');
+        return;
+      }
+    }
+    state.data.clubName = clubName;
+    state.data.heroTitle = heroTitle;
+    saveLocalData(state.data);
+    closeClubModal();
+    renderAll();
+    showToast('Group updated!');
+    if (window.PassSound) window.PassSound.play('add');
+  }
+
+  // ---------------- Live updates ----------------
+  let liveSource = null;
+  let liveRefreshTimer = null;
+
+  function setLive(state_) {
+    liveDot.classList.toggle('is-on', state_ === 'on');
+    liveDot.title = state_ === 'on' ? 'Live: changes from your friends appear instantly' : 'Reconnecting…';
+  }
+
+  async function refreshFromServer() {
+    try {
+      const res = await rawFetch('/api/wishlists', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (JSON.stringify(data) === JSON.stringify(state.data)) return;
+      state.data = data;
+      saveLocalData(data);
+      renderAll();
+      if (Date.now() - lastOwnWriteAt > 2500) {
+        showToast('✨ Just updated by a friend');
+        if (window.PassSound) window.PassSound.play('click');
+      }
+    } catch {
+      // Ignore; the next event will try again
+    }
+  }
+
+  function startLiveUpdates() {
+    if (!state.backendAvailable || !window.EventSource || liveSource) return;
+    liveSource = new EventSource('/api/events');
+    liveSource.addEventListener('hello', () => setLive('on'));
+    liveSource.addEventListener('update', () => {
+      clearTimeout(liveRefreshTimer);
+      liveRefreshTimer = setTimeout(refreshFromServer, 120);
+    });
+    liveSource.onerror = () => setLive('off');
+    liveSource.onopen = () => {
+      setLive('on');
+      refreshFromServer(); // catch anything missed while disconnected
+    };
+  }
+
+  // Also refresh when coming back to the tab (phones often drop the connection in the background)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.backendAvailable) refreshFromServer();
+  });
 
   async function handleFetchLinkTitle() {
     const raw = wishUrl.value.trim();
@@ -1230,9 +1433,15 @@
   document.getElementById('closeTaglineModalBtn').addEventListener('click', closeTaglineModal);
   document.getElementById('cancelTaglineBtn').addEventListener('click', closeTaglineModal);
   taglineForm.addEventListener('submit', saveTaglineForm);
+  removeFriendBtn.addEventListener('click', removeFriend);
+
+  document.getElementById('editClubBtn').addEventListener('click', openClubModal);
+  document.getElementById('closeClubModalBtn').addEventListener('click', closeClubModal);
+  document.getElementById('cancelClubBtn').addEventListener('click', closeClubModal);
+  clubForm.addEventListener('submit', saveClubForm);
 
   // Close modals on backdrop click or Escape
-  [wishModal, claimModal, taglineModal].forEach((backdrop) => {
+  [wishModal, claimModal, taglineModal, clubModal].forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
         backdrop.classList.add('hidden');
@@ -1245,6 +1454,7 @@
       wishModal.classList.add('hidden');
       claimModal.classList.add('hidden');
       taglineModal.classList.add('hidden');
+      clubModal.classList.add('hidden');
     }
   });
 
