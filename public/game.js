@@ -330,20 +330,43 @@
     else if (name === 'stack') stack.start();
   }
 
-  function open() {
+  // Tiles on the page itself, so the games are easy to spot
+  const stripEl = document.getElementById('gamesStrip');
+  function renderStrip() {
+    if (!stripEl) return;
+    stripEl.innerHTML = GAMES.map(
+      (g, i) => `<button type="button" class="games-tile" data-game="${g.id}" style="--i:${i}">
+        <span class="games-tile-icon">${spriteSvg(g.icon)}</span>
+        <span class="games-tile-title">${g.title}</span>
+        <span class="games-tile-blurb">${g.blurb}</span>
+        <span class="games-tile-best">${g.best() || '▶ play'}</span>
+      </button>`
+    ).join('');
+  }
+
+  function open(gameId) {
     modal.classList.remove('hidden');
-    showMenu();
+    if (gameId && panes[gameId]) showGame(gameId);
+    else showMenu();
     sound('toggle');
   }
 
   function close() {
     leaveCurrent();
     modal.classList.add('hidden');
+    renderStrip(); // refresh best scores on the tiles
+  }
+
+  if (stripEl) {
+    stripEl.addEventListener('click', (e) => {
+      const tile = e.target.closest('.games-tile');
+      if (tile) open(tile.dataset.game);
+    });
   }
 
   const isOpen = () => !modal.classList.contains('hidden');
 
-  openBtn.addEventListener('click', open);
+  openBtn.addEventListener('click', () => open());
   closeBtn.addEventListener('click', close);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) close();
@@ -991,4 +1014,5 @@
   });
 
   updateHud();
+  renderStrip();
 })();

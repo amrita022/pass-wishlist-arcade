@@ -8,6 +8,7 @@ a tiny pixel-art wishlist site made for my friends so birthdays stop being a gue
 - **pixel avatars**: build your little 8-bit self. hair, outfits, traits, the works. identity crisis? just change it again
 - **birthday mode**: live countdowns, banners, and your avatar gets a **party hat** 🥳 (yes, it plays happy birthday. in chiptune.)
 - **8-bit sound effects**: made with the Web Audio API, no audio files. Can be muted.
+- **mini arcade**: 5 tiny pixel games for when you're bored of wishing. hit the tiles in the Mini Arcade strip or the **▶ PLAY** button:
 
 ## Run it
 

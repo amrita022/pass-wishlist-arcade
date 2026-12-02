@@ -2792,3 +2792,215 @@ body.is-birthday .hero-card {
     transition: none;
   }
 }
+
+/* ---------------- Mini Arcade strip on the page ---------------- */
+.games-card {
+  background: var(--crimson-dark);
+  padding-top: 48px;
+  padding-bottom: 56px;
+}
+
+.games-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 18px;
+}
+
+.games-strip-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--font-arcade);
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-cream);
+  text-shadow: 3px 3px 0 var(--crimson-deep);
+}
+
+.games-strip-joy {
+  flex: none;
+  animation: joy-wiggle 1.6s steps(2) infinite;
+}
+
+.games-strip-sub {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  color: var(--blush-pink);
+}
+
+.games-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  position: relative;
+  z-index: 2;
+}
+
+.games-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 10px 12px;
+  border: 3px solid var(--ink-cream);
+  border-radius: 12px;
+  background: var(--card-cream);
+  color: var(--ink-dark);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 5px 0 var(--crimson-deep);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.games-tile:hover,
+.games-tile:focus-visible {
+  transform: translateY(-4px) rotate(-1deg);
+  box-shadow: 0 9px 0 var(--crimson-deep);
+}
+
+.games-tile:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--crimson-deep);
+}
+
+.games-tile:focus-visible {
+  outline: 3px solid #ffd66b;
+  outline-offset: 3px;
+}
+
+.games-tile-icon {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-cream);
+  border: 2px solid var(--grid-line);
+  border-radius: 10px;
+}
+
+.games-tile-icon svg {
+  width: 40px;
+  height: 40px;
+  animation: tile-bob 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.45s);
+}
+
+.games-tile-title {
+  font-family: var(--font-arcade);
+  font-size: 0.62rem;
+  line-height: 1.4;
+  color: var(--crimson);
+}
+
+.games-tile-blurb {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+.games-tile-best {
+  margin-top: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--crimson);
+  color: var(--ink-cream);
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+}
+
+@keyframes tile-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes joy-wiggle {
+  0% { transform: rotate(-8deg); }
+  100% { transform: rotate(8deg); }
+}
+
+/* PLAY button: gentle glow pulse + a little sticker so it gets noticed */
+.play-btn {
+  position: relative;
+  animation: play-pulse 1.8s ease-in-out infinite;
+}
+
+.play-badge {
+  position: absolute;
+  top: -11px;
+  right: -12px;
+  padding: 3px 6px;
+  border: 2px solid var(--ink-dark);
+  border-radius: 6px;
+  background: #ffd66b;
+  color: var(--ink-dark);
+  font-family: var(--font-pixel);
+  font-size: 0.55rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+
+@keyframes play-pulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 2px var(--crimson), 0 4px 0 var(--crimson-deep), 0 0 0 0 rgba(255, 214, 107, 0);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px var(--crimson), 0 4px 0 var(--crimson-deep), 0 0 0 6px rgba(255, 214, 107, 0.45);
+  }
+}
+
+/* Tablets: 3 + 2 tiles */
+@media (max-width: 1024px) {
+  .games-strip {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .games-tile {
+    grid-column: span 2;
+  }
+  .games-tile:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+}
+
+/* Phones: swipeable row of tiles */
+@media (max-width: 720px) {
+  .games-card {
+    padding-top: 40px;
+    padding-bottom: 46px;
+  }
+  .games-strip-title {
+    font-size: 0.9rem;
+  }
+  .games-strip {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin: 0 calc(var(--gutter) * -1);
+    padding: 6px var(--gutter) 12px;
+    scroll-padding-inline: var(--gutter); /* snap tiles in line with the page, not the screen edge */
+    scrollbar-width: none;
+  }
+  .games-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .games-tile {
+    flex: 0 0 42%;
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .games-tile-icon svg,
+  .games-strip-joy,
+  .play-btn {
+    animation: none;
+  }
+}

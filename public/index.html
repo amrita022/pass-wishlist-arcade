@@ -136,7 +136,7 @@
         </div>
 
         <div class="control-actions">
-          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY</button>
+          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY<span class="play-badge" aria-hidden="true">5 games!</span></button>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -159,6 +159,16 @@
           <rect class="leg leg-b" x="9" y="9" width="2" height="3" fill="#fff8ef" />
         </svg>
       </div>
+      <div class="dither-bottom thin" aria-hidden="true"></div>
+    </section>
+
+    <!-- Mini Arcade strip: one tile per game, opens straight into it -->
+    <section class="arcade-card games-card" aria-labelledby="gamesStripTitle">
+      <div class="games-strip-head">
+        <h2 class="games-strip-title" id="gamesStripTitle"><svg class="games-strip-joy" viewBox="0 0 12 12" width="30" height="30" shape-rendering="crispEdges" aria-hidden="true"><rect x="4" y="0" width="4" height="4" fill="#ff8f9c"/><rect x="5" y="1" width="1" height="1" fill="#fff8ee"/><rect x="5" y="4" width="2" height="3" fill="#2a1112"/><rect x="1" y="7" width="10" height="4" fill="#fff8ee"/><rect x="2" y="8" width="2" height="1" fill="#ffd66b"/><rect x="1" y="11" width="10" height="1" fill="#2a1112"/></svg> MINI ARCADE</h2>
+        <p class="games-strip-sub">bored of wishing? play a game ♥</p>
+      </div>
+      <div id="gamesStrip" class="games-strip"></div>
       <div class="dither-bottom thin" aria-hidden="true"></div>
     </section>
 
