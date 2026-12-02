@@ -235,7 +235,6 @@
   const birthdayDay = document.getElementById('birthdayDay');
   const profileName = document.getElementById('profileName');
   const profileRank = document.getElementById('profileRank');
-  const removeFriendBtn = document.getElementById('removeFriendBtn');
   let draftAvatar = null;
 
   const exportBtn = document.getElementById('exportBtn');
@@ -879,31 +878,20 @@
     wishModal.classList.add('hidden');
   }
 
-  // friendId = null opens the modal in "add a friend" mode
   function openTaglineModal(friendId) {
-    const isNew = !friendId;
-    const friend = isNew
-      ? { id: `new-${state.data.friends.length}`, name: '', cardRank: 'A', tagline: '', birthday: '' }
-      : state.data.friends.find((f) => f.id === friendId);
+    const friend = state.data.friends.find((f) => f.id === friendId);
     if (!friend) return;
-    if (isNew && state.data.friends.length >= 12) {
-      showToast('You can have up to 12 friends');
-      return;
-    }
-    taglineFriendId.value = isNew ? '' : friendId;
+    taglineFriendId.value = friendId;
     taglineInput.value = friend.tagline || '';
     profileName.value = friend.name || '';
     profileRank.value = friend.cardRank || 'A';
-    removeFriendBtn.classList.add('hidden');
-    document.getElementById('profileSaveBtn').textContent = isNew ? 'ADD' : 'SAVE';
-    document.getElementById('taglineModalTitle').textContent = isNew ? 'New Friend' : `${friend.name}'s Profile`;
+    document.getElementById('taglineModalTitle').textContent = `${friend.name}'s Profile`;
     draftAvatar = getAvatar(friend);
     const [mm, dd] = (friend.birthday || '').split('-');
     birthdayMonth.value = mm || '';
     fillBirthdayDays(dd || '');
     renderAvatarBuilder();
     taglineModal.classList.remove('hidden');
-    if (isNew) profileName.focus();
   }
 
   function fillBirthdayDays(selected) {
@@ -1107,8 +1095,8 @@
 
   async function saveTaglineForm(e) {
     e.preventDefault();
-    const friendId = taglineFriendId.value;
-    const isNew = !friendId;
+    const friend = state.data.friends.find((f) => f.id === taglineFriendId.value);
+    if (!friend) return;
     const name = profileName.value.trim();
     if (!name) {
       showToast('Please enter a name');
@@ -1122,22 +1110,8 @@
       avatar: { ...draftAvatar },
     };
 
-    let friend = isNew ? null : state.data.friends.find((f) => f.id === friendId);
-    if (!isNew && !friend) return;
-
     if (state.backendAvailable) {
       try {
-        if (isNew) {
-          const res = await fetch('/api/friends', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, cardRank: profile.cardRank, avatar: profile.avatar }),
-          });
-          const created = await res.json();
-          if (!res.ok) throw new Error(created.error || 'Could not add friend');
-          friend = created;
-          state.data.friends.push(friend);
-        }
         const res = await fetch(`/api/friends/${friend.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -1149,43 +1123,16 @@
         showToast(err.message);
         return;
       }
-    } else if (isNew) {
-      friend = { id: `friend-${Date.now().toString(36)}`, items: [] };
-      state.data.friends.push(friend);
     }
 
     Object.assign(friend, profile);
     saveLocalData(state.data);
     closeTaglineModal();
     renderAll();
-    showToast(isNew ? `Welcome, ${friend.name}!` : `${friend.name}'s profile saved!`);
+    showToast(`${friend.name}'s profile saved!`);
     if (window.PassSound) window.PassSound.play('add');
   }
 
-  async function removeFriend() {
-    const friendId = taglineFriendId.value;
-    const friend = state.data.friends.find((f) => f.id === friendId);
-    if (!friend) return;
-    const count = friend.items.length;
-    const msg = count
-      ? `Remove ${friend.name} and their ${count} wish${count === 1 ? '' : 'es'}? This can't be undone.`
-      : `Remove ${friend.name}? This can't be undone.`;
-    if (!window.confirm(msg)) return;
-    if (state.backendAvailable) {
-      const res = await fetch(`/api/friends/${friendId}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.error || 'Could not remove friend');
-        return;
-      }
-    }
-    state.data.friends = state.data.friends.filter((f) => f.id !== friendId);
-    saveLocalData(state.data);
-    closeTaglineModal();
-    renderAll();
-    showToast(`${friend.name} removed`);
-    if (window.PassSound) window.PassSound.play('delete');
-  }
 
   // Quietly pick up changes made by friends when coming back to the tab
   async function refreshFromServer() {
@@ -1260,7 +1207,6 @@
   document.getElementById('closeTaglineModalBtn').addEventListener('click', closeTaglineModal);
   document.getElementById('cancelTaglineBtn').addEventListener('click', closeTaglineModal);
   taglineForm.addEventListener('submit', saveTaglineForm);
-  removeFriendBtn.addEventListener('click', removeFriend);
 
   // Close modals on backdrop click or Escape
   [wishModal, taglineModal].forEach((backdrop) => {

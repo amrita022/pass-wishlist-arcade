@@ -161,31 +161,25 @@ const DEFAULT_DATA = {
 };
 
 // ---------------- Storage ----------------
-// Locally the data lives in data/wishlists.json.
-// On Vercel the file system is read-only, so data lives in an Upstash Redis database instead
-// (connect one in Vercel → Storage; it adds KV_REST_API_URL / KV_REST_API_TOKEN automatically).
-const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
-const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
-const REDIS_KEY = 'pass:wishlists';
-const USE_REDIS = Boolean(REDIS_URL && REDIS_TOKEN);
-const IS_READ_ONLY_HOST = Boolean(process.env.VERCEL) && !USE_REDIS;
-
-async function redis(command) {
-  const res = await fetch(REDIS_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${REDIS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(command),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.error) throw new Error(json.error || `Database error (${res.status})`);
-  return json.result;
+// With MONGODB_URI set (Vercel, or locally via .env) data lives in MongoDB:
+//   friends  collection: one document per friend, _id = friend id, wishes in `items`
+//   settings collection: { _id: 'club', clubName, heroTitle }
+// Without it, data lives in data/wishlists.json (local development only; Vercel's disk is read-only).
+try {
+  process.loadEnvFile(path.join(__dirname, '.env'));
+} catch {
+  // No .env file: rely on real environment variables
 }
+
+const MONGODB_URI = process.env.MONGODB_URI || '';
+const MONGODB_DB = process.env.MONGODB_DB || 'pass';
+const IS_READ_ONLY_HOST = Boolean(process.env.VERCEL) && !MONGODB_URI;
 
 function validData(parsed) {
   return parsed && Array.isArray(parsed.friends) ? parsed : null;
 }
 
-// The data file bundled with the code: the starting point for a fresh database
+// The data file bundled with the code (also the starting data for a fresh database)
 function readBundledFile() {
   try {
     return validData(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
@@ -194,37 +188,171 @@ function readBundledFile() {
   }
 }
 
-async function readData() {
-  if (USE_REDIS) {
-    const raw = await redis(['GET', REDIS_KEY]);
-    if (raw) {
-      try {
-        const parsed = validData(JSON.parse(raw));
-        if (parsed) return parsed;
-      } catch {
-        // fall through to the seed data
-      }
-    }
-    const seed = readBundledFile() || structuredClone(DEFAULT_DATA);
-    await redis(['SET', REDIS_KEY, JSON.stringify(seed), 'NX']);
-    return seed;
-  }
-  return readBundledFile() || structuredClone(DEFAULT_DATA);
-}
-
-async function writeData(data) {
-  if (USE_REDIS) {
-    await redis(['SET', REDIS_KEY, JSON.stringify(data)]);
-    return;
-  }
+// ---- File storage (local only) ----
+function writeFileData(data) {
   if (IS_READ_ONLY_HOST) {
-    throw new Error("Saving isn't set up on this host yet: connect a database in Vercel (Storage → Upstash Redis)");
+    throw new Error("Saving isn't set up on this host yet: add MONGODB_URI in Vercel → Settings → Environment Variables");
   }
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmpFile = path.join(DATA_DIR, `wishlists.${crypto.randomUUID()}.tmp`);
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmpFile, DATA_FILE);
 }
+
+const fileStore = {
+  async getAll() {
+    return readBundledFile() || structuredClone(DEFAULT_DATA);
+  },
+  async updateFriend(friendId, fields) {
+    const data = await this.getAll();
+    const friend = data.friends.find((f) => f.id === friendId);
+    if (!friend) return null;
+    Object.assign(friend, fields);
+    writeFileData(data);
+    return friend;
+  },
+  async addItem(friendId, item) {
+    const data = await this.getAll();
+    const friend = data.friends.find((f) => f.id === friendId);
+    if (!friend) return false;
+    friend.items.unshift(item);
+    writeFileData(data);
+    return true;
+  },
+  async updateItem(friendId, itemId, fields) {
+    const data = await this.getAll();
+    const friend = data.friends.find((f) => f.id === friendId);
+    const item = friend && friend.items.find((i) => i.id === itemId);
+    if (!item) return null;
+    Object.assign(item, fields);
+    writeFileData(data);
+    return item;
+  },
+  async deleteItem(friendId, itemId) {
+    const data = await this.getAll();
+    const friend = data.friends.find((f) => f.id === friendId);
+    const index = friend ? friend.items.findIndex((i) => i.id === itemId) : -1;
+    if (index === -1) return false;
+    friend.items.splice(index, 1);
+    writeFileData(data);
+    return true;
+  },
+  async replaceAll(data) {
+    writeFileData(data);
+  },
+};
+
+// ---- MongoDB storage ----
+let mongoDbPromise = null; // reused across requests (and warm serverless invocations)
+
+function getMongoDb() {
+  if (!mongoDbPromise) {
+    const { MongoClient } = require('mongodb');
+    const client = new MongoClient(MONGODB_URI, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 });
+    mongoDbPromise = client
+      .connect()
+      .then(async (connected) => {
+        const db = connected.db(MONGODB_DB);
+        await seedIfEmpty(db);
+        return db;
+      })
+      .catch((err) => {
+        mongoDbPromise = null; // let the next request try again
+        throw new Error(`Could not reach the database: ${err.message}`);
+      });
+  }
+  return mongoDbPromise;
+}
+
+function toFriendDoc(friend, order) {
+  const { id, ...rest } = friend;
+  return { _id: id, ...rest, items: Array.isArray(friend.items) ? friend.items : [], order };
+}
+
+function fromFriendDoc(doc) {
+  const { _id, order, ...rest } = doc;
+  return { id: _id, ...rest };
+}
+
+// First run against an empty database: copy in the bundled data file
+async function seedIfEmpty(db) {
+  if ((await db.collection('friends').estimatedDocumentCount()) > 0) return;
+  const seed = readBundledFile() || structuredClone(DEFAULT_DATA);
+  const ops = seed.friends.map((f, i) => ({
+    updateOne: { filter: { _id: f.id }, update: { $setOnInsert: toFriendDoc(f, i) }, upsert: true },
+  }));
+  if (ops.length) await db.collection('friends').bulkWrite(ops, { ordered: false });
+  await db.collection('settings').updateOne(
+    { _id: 'club' },
+    { $setOnInsert: { clubName: seed.clubName || 'PASS', heroTitle: seed.heroTitle || 'OUR WISHLIST ARCADE' } },
+    { upsert: true }
+  );
+}
+
+const mongoStore = {
+  async getAll() {
+    const db = await getMongoDb();
+    const [docs, club] = await Promise.all([
+      db.collection('friends').find().sort({ order: 1, _id: 1 }).toArray(),
+      db.collection('settings').findOne({ _id: 'club' }),
+    ]);
+    return {
+      clubName: (club && club.clubName) || 'PASS',
+      heroTitle: (club && club.heroTitle) || 'OUR WISHLIST ARCADE',
+      friends: docs.map(fromFriendDoc),
+    };
+  },
+  async updateFriend(friendId, fields) {
+    const db = await getMongoDb();
+    const doc = Object.keys(fields).length
+      ? await db.collection('friends').findOneAndUpdate({ _id: friendId }, { $set: fields }, { returnDocument: 'after' })
+      : await db.collection('friends').findOne({ _id: friendId });
+    return doc ? fromFriendDoc(doc) : null;
+  },
+  async addItem(friendId, item) {
+    const db = await getMongoDb();
+    const result = await db
+      .collection('friends')
+      .updateOne({ _id: friendId }, { $push: { items: { $each: [item], $position: 0 } } });
+    return result.matchedCount === 1;
+  },
+  async updateItem(friendId, itemId, fields) {
+    const db = await getMongoDb();
+    const set = { 'items.$.id': itemId }; // never empty, so $set is always valid
+    for (const [key, value] of Object.entries(fields)) set[`items.$.${key}`] = value;
+    const doc = await db
+      .collection('friends')
+      .findOneAndUpdate(
+        { _id: friendId, 'items.id': itemId },
+        { $set: set },
+        { returnDocument: 'after', projection: { items: { $elemMatch: { id: itemId } } } }
+      );
+    return doc && doc.items && doc.items[0] ? doc.items[0] : null;
+  },
+  async deleteItem(friendId, itemId) {
+    const db = await getMongoDb();
+    const result = await db
+      .collection('friends')
+      .updateOne({ _id: friendId, 'items.id': itemId }, { $pull: { items: { id: itemId } } });
+    return result.modifiedCount === 1;
+  },
+  async replaceAll(data) {
+    const db = await getMongoDb();
+    const friends = db.collection('friends');
+    const docs = data.friends.map((f, i) => toFriendDoc(f, i));
+    await friends.bulkWrite(
+      docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } }))
+    );
+    await friends.deleteMany({ _id: { $nin: docs.map((d) => d._id) } });
+    await db.collection('settings').updateOne(
+      { _id: 'club' },
+      { $set: { clubName: data.clubName || 'PASS', heroTitle: data.heroTitle || 'OUR WISHLIST ARCADE' } },
+      { upsert: true }
+    );
+  },
+};
+
+const store = MONGODB_URI ? mongoStore : fileStore;
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -361,15 +489,6 @@ function sanitizeText(value, maxLen) {
 const VALID_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'LUCKY'];
 const MAX_FRIENDS = 12;
 
-function makeFriendId(name) {
-  const slug = String(name || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 20);
-  return `${slug || 'friend'}-${crypto.randomBytes(3).toString('hex')}`;
-}
-
 function isValidBirthday(value) {
   const m = /^(\d{2})-(\d{2})$/.exec(value);
   if (!m) return false;
@@ -415,7 +534,7 @@ const VALID_ICONS = new Set([
 async function handleApi(req, res, pathname) {
   // GET /api/wishlists
   if (req.method === 'GET' && pathname === '/api/wishlists') {
-    const data = await readData();
+    const data = await store.getAll();
     return sendJson(res, 200, data);
   }
 
@@ -432,7 +551,7 @@ async function handleApi(req, res, pathname) {
 
   // GET /api/export
   if (req.method === 'GET' && pathname === '/api/export') {
-    const data = await readData();
+    const data = await store.getAll();
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': 'attachment; filename="our-wishlist-club.json"',
@@ -454,51 +573,11 @@ async function handleApi(req, res, pathname) {
         }
         seen.add(f.id);
       }
-      await writeData(body);
-      return sendJson(res, 200, body);
+      await store.replaceAll(body);
+      return sendJson(res, 200, await store.getAll());
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Failed to import backup.' });
     }
-  }
-
-  // POST /api/friends  (add a friend)
-  if (req.method === 'POST' && pathname === '/api/friends') {
-    try {
-      const body = await readBody(req);
-      const name = sanitizeText(body.name, 24);
-      if (!name) return sendJson(res, 400, { error: 'Name is required' });
-      const data = await readData();
-      if (data.friends.length >= MAX_FRIENDS) {
-        return sendJson(res, 400, { error: `You can have up to ${MAX_FRIENDS} friends` });
-      }
-      const friend = {
-        id: makeFriendId(name),
-        name,
-        cardRank: VALID_RANKS.includes(body.cardRank) ? body.cardRank : 'A',
-        tagline: '',
-        birthday: '',
-        avatar: body.avatar && typeof body.avatar === 'object' ? sanitizeAvatar(body.avatar) : undefined,
-        items: [],
-      };
-      if (!friend.avatar) delete friend.avatar;
-      data.friends.push(friend);
-      await writeData(data);
-      return sendJson(res, 201, friend);
-    } catch (err) {
-      return sendJson(res, 400, { error: err.message });
-    }
-  }
-
-  // DELETE /api/friends/:friendId
-  const friendDeleteMatch = pathname.match(/^\/api\/friends\/([a-z0-9-]+)$/);
-  if (req.method === 'DELETE' && friendDeleteMatch) {
-    const data = await readData();
-    const idx = data.friends.findIndex((f) => f.id === friendDeleteMatch[1]);
-    if (idx === -1) return sendJson(res, 404, { error: 'Friend not found' });
-    if (data.friends.length <= 1) return sendJson(res, 400, { error: 'Keep at least one friend' });
-    data.friends.splice(idx, 1);
-    await writeData(data);
-    return sendJson(res, 200, { ok: true });
   }
 
   // PATCH /api/friends/:friendId
@@ -507,35 +586,32 @@ async function handleApi(req, res, pathname) {
     try {
       const friendId = friendMatch[1];
       const body = await readBody(req);
-      const data = await readData();
-      const friend = data.friends.find((f) => f.id === friendId);
-      if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
+      const fields = {};
 
       if (typeof body.name === 'string') {
         const name = sanitizeText(body.name, 24);
         if (!name) return sendJson(res, 400, { error: 'Name is required' });
-        friend.name = name;
+        fields.name = name;
       }
       if (typeof body.cardRank === 'string' && VALID_RANKS.includes(body.cardRank)) {
-        friend.cardRank = body.cardRank;
+        fields.cardRank = body.cardRank;
       }
       if (typeof body.tagline === 'string') {
-        friend.tagline = sanitizeText(body.tagline, 120);
+        fields.tagline = sanitizeText(body.tagline, 120);
       }
       if (typeof body.birthday === 'string') {
         const bday = body.birthday.trim();
-        if (bday === '') {
-          friend.birthday = '';
-        } else if (isValidBirthday(bday)) {
-          friend.birthday = bday;
-        } else {
+        if (bday !== '' && !isValidBirthday(bday)) {
           return sendJson(res, 400, { error: 'Birthday must be MM-DD' });
         }
+        fields.birthday = bday;
       }
       if (body.avatar && typeof body.avatar === 'object') {
-        friend.avatar = sanitizeAvatar(body.avatar);
+        fields.avatar = sanitizeAvatar(body.avatar);
       }
-      await writeData(data);
+
+      const friend = await store.updateFriend(friendId, fields);
+      if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
       return sendJson(res, 200, friend);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -548,10 +624,6 @@ async function handleApi(req, res, pathname) {
     try {
       const friendId = itemsCollectionMatch[1];
       const body = await readBody(req);
-      const data = await readData();
-      const friend = data.friends.find((f) => f.id === friendId);
-      if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
-
       const title = sanitizeText(body.title, 120);
       if (!title) {
         return sendJson(res, 400, { error: 'Wish title is required.' });
@@ -576,8 +648,8 @@ async function handleApi(req, res, pathname) {
         createdAt: new Date().toISOString(),
       };
 
-      friend.items.unshift(newItem);
-      await writeData(data);
+      const added = await store.addItem(friendId, newItem);
+      if (!added) return sendJson(res, 404, { error: 'Friend not found' });
       return sendJson(res, 201, newItem);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
@@ -588,43 +660,38 @@ async function handleApi(req, res, pathname) {
   const itemMatch = pathname.match(/^\/api\/wishlists\/([a-z0-9-]+)\/items\/([a-zA-Z0-9_-]+)$/);
   if (itemMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     const [, friendId, itemId] = itemMatch;
-    const data = await readData();
-    const friend = data.friends.find((f) => f.id === friendId);
-    if (!friend) return sendJson(res, 404, { error: 'Friend not found' });
-
-    const index = friend.items.findIndex((item) => item.id === itemId);
-    if (index === -1) return sendJson(res, 404, { error: 'Wish item not found' });
 
     if (req.method === 'DELETE') {
-      const [removed] = friend.items.splice(index, 1);
-      await writeData(data);
-      return sendJson(res, 200, { deleted: removed.id });
+      const deleted = await store.deleteItem(friendId, itemId);
+      if (!deleted) return sendJson(res, 404, { error: 'Wish item not found' });
+      return sendJson(res, 200, { deleted: itemId });
     }
 
     try {
       const body = await readBody(req);
-      const item = friend.items[index];
+      const fields = {};
 
       if (typeof body.title === 'string') {
         const title = sanitizeText(body.title, 120);
         if (!title) return sendJson(res, 400, { error: 'Wish title cannot be empty.' });
-        item.title = title;
+        fields.title = title;
       }
       if (typeof body.url === 'string') {
         const normalizedUrl = normalizeUrl(body.url);
         if (normalizedUrl === null) {
           return sendJson(res, 400, { error: 'Link must start with http:// or https://.' });
         }
-        item.url = normalizedUrl;
+        fields.url = normalizedUrl;
       }
-      if (typeof body.price === 'string') item.price = sanitizeText(body.price, 24);
-      if (typeof body.tag === 'string') item.tag = sanitizeText(body.tag, 28) || 'Wish';
-      if (typeof body.icon === 'string' && VALID_ICONS.has(body.icon)) item.icon = body.icon;
-      if (typeof body.note === 'string') item.note = sanitizeText(body.note, 220);
-      if (typeof body.claimedBy === 'string') item.claimedBy = sanitizeText(body.claimedBy, 32);
-      if (typeof body.fulfilled === 'boolean') item.fulfilled = body.fulfilled;
+      if (typeof body.price === 'string') fields.price = sanitizeText(body.price, 24);
+      if (typeof body.tag === 'string') fields.tag = sanitizeText(body.tag, 28) || 'Wish';
+      if (typeof body.icon === 'string' && VALID_ICONS.has(body.icon)) fields.icon = body.icon;
+      if (typeof body.note === 'string') fields.note = sanitizeText(body.note, 220);
+      if (typeof body.claimedBy === 'string') fields.claimedBy = sanitizeText(body.claimedBy, 32);
+      if (typeof body.fulfilled === 'boolean') fields.fulfilled = body.fulfilled;
 
-      await writeData(data);
+      const item = await store.updateItem(friendId, itemId, fields);
+      if (!item) return sendJson(res, 404, { error: 'Wish item not found' });
       return sendJson(res, 200, item);
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
