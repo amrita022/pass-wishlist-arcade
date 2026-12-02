@@ -283,11 +283,11 @@
     stack: document.getElementById('stackPane'),
   };
   const GAMES = [
+    { id: 'stack', title: 'Cake Stack', icon: 'cake', blurb: 'drop the layers, build it tall', best: () => (stack.best ? `best ${stack.best}` : '') },
     { id: 'catch', title: 'Gift Catch', icon: 'gift', blurb: 'catch the gifts, dodge the coal', best: () => (best ? `best ${best}` : '') },
     { id: 'memory', title: 'Memory Match', icon: 'heart', blurb: 'flip cards, find all 8 pairs', best: () => (memory.best ? `best ${memory.best} moves` : '') },
     { id: 'pop', title: 'Box Pop', icon: 'cat', blurb: 'tap the cats before they hide', best: () => (pop.best ? `best ${pop.best}` : '') },
     { id: 'beats', title: 'Heart Beats', icon: 'star', blurb: 'repeat the tune, it keeps growing', best: () => (beats.best ? `best ${beats.best}` : '') },
-    { id: 'stack', title: 'Cake Stack', icon: 'cake', blurb: 'drop the layers, build it tall', best: () => (stack.best ? `best ${stack.best}` : '') },
   ];
   let currentGame = null; // null = menu
 
