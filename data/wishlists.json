@@ -1,0 +1,137 @@
+{
+  "clubName": "PASS",
+  "friends": [
+    {
+      "id": "ammu",
+      "name": "Ammu",
+      "cardRank": "A",
+      "cardLabel": "ACE OF HEARTS",
+      "tagline": "Matcha lover • cozy aesthetics & silver jewelry",
+      "items": [
+        {
+          "id": "w-ammu-1",
+          "title": "Rhode Peptide Lip Tint",
+          "url": "https://www.rhodeskin.com/products/peptide-lip-tint",
+          "price": "$18",
+          "tag": "Need ASAP",
+          "icon": "lipgloss",
+          "note": "Shade: Espresso or Toast please!",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T10:00:00.000Z"
+        },
+        {
+          "id": "w-ammu-2",
+          "title": "Jellycat Bashful Bunny Plush",
+          "url": "https://us.jellycat.com/bashful-beige-bunny/",
+          "price": "$28",
+          "tag": "Cute Find",
+          "icon": "plush",
+          "note": "Medium size in cream or blush",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T10:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "sejal",
+      "name": "Sejal",
+      "cardRank": "LUCKY",
+      "cardLabel": "LUCKY YOU",
+      "tagline": "Film cameras • cherry red bags & café dates",
+      "items": [
+        {
+          "id": "w-sejal-1",
+          "title": "Kodak Ektar H35 Half Frame Camera",
+          "url": "https://www.amazon.com/s?k=kodak+ektar+h35",
+          "price": "$49",
+          "tag": "Dream Item",
+          "icon": "camera",
+          "note": "Sand or Sage color for our next trip!",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T11:00:00.000Z"
+        },
+        {
+          "id": "w-sejal-2",
+          "title": "Glossy Cherry Shoulder Bag",
+          "url": "https://www.zara.com/",
+          "price": "$45",
+          "tag": "Birthday",
+          "icon": "bag",
+          "note": "Deep wine red / patent finish",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T11:20:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "seli",
+      "name": "Seli",
+      "cardRank": "8",
+      "cardLabel": "EIGHT OF HEARTS",
+      "tagline": "Headphones on • skincare, books & scented candles",
+      "items": [
+        {
+          "id": "w-seli-1",
+          "title": "Sony WH-1000XM5 Headphones",
+          "url": "https://electronics.sony.com/audio/headphones/headband/p/wh1000xm5-s",
+          "price": "$329",
+          "tag": "Dream Item",
+          "icon": "headphones",
+          "note": "Silver / Smoky Pink — saving up for these",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T12:00:00.000Z"
+        },
+        {
+          "id": "w-seli-2",
+          "title": "Diptyque Baies Mini Candle",
+          "url": "https://www.diptyqueparis.com/",
+          "price": "$42",
+          "tag": "Cute Find",
+          "icon": "sparkle",
+          "note": "Smells like roses and blackcurrant leaves",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T12:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "pranjali",
+      "name": "Pranjali",
+      "cardRank": "4",
+      "cardLabel": "FOUR OF HEARTS",
+      "tagline": "Sneakerhead • iced lattes, stationery & dresses",
+      "items": [
+        {
+          "id": "w-pranjali-1",
+          "title": "Adidas Samba OG Cream & Red",
+          "url": "https://www.adidas.com/us/samba",
+          "price": "$100",
+          "tag": "Need ASAP",
+          "icon": "sneakers",
+          "note": "UK 5 / US 7 — with the red stripes!",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T13:00:00.000Z"
+        },
+        {
+          "id": "w-pranjali-2",
+          "title": "Hobonichi Techo 2027 Planner",
+          "url": "https://www.1101.com/store/techo/en/",
+          "price": "$38",
+          "tag": "Birthday",
+          "icon": "book",
+          "note": "A6 size with a cute gingham cover",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-01T13:15:00.000Z"
+        }
+      ]
+    }
+  ]
+}

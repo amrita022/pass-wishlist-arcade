@@ -1,0 +1,12 @@
+{
+  "name": "wishlist-club",
+  "version": "1.0.0",
+  "description": "Retro pixel-art wishlist website for Ammu, Sejal, Seli, and Pranjali",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
