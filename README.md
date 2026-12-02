@@ -18,3 +18,5 @@ npm start
 ```
 
 Open http://localhost:3000. To use MongoDB, set `MONGODB_URI` in `.env`.
+
+Link previews (the card with the logo when you share the link on WhatsApp etc.) work automatically once the site is online. If the preview image doesn't show up, set `SITE_URL` to your site's address, e.g. `SITE_URL=https://your-site.com`.

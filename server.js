@@ -662,7 +662,20 @@ async function handleApi(req, res, pathname) {
   return sendJson(res, 404, { error: 'API route not found' });
 }
 
-function serveStatic(res, pathname) {
+// Link previews (og:image etc.) need absolute URLs. Use SITE_URL if set, otherwise
+// work it out from the request (proxies such as Render/Railway send x-forwarded-*).
+// Only safe characters are let through, since this ends up inside the HTML.
+function siteOrigin(req) {
+  const fromEnv = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(fromEnv)) return fromEnv;
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = fwdProto === 'https' || fwdProto === 'http' ? fwdProto : req.socket.encrypted ? 'https' : 'http';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const host = /^[a-z0-9.-]+(:\d+)?$/i.test(rawHost) ? rawHost : `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+function serveStatic(req, res, pathname) {
   const safePath = pathname === '/' ? '/index.html' : pathname;
   const fullPath = path.resolve(PUBLIC_DIR, `.${safePath}`);
   if (!fullPath.startsWith(PUBLIC_DIR)) {
@@ -675,6 +688,9 @@ function serveStatic(res, pathname) {
       return res.end('Not found');
     }
     const ext = path.extname(fullPath).toLowerCase();
+    if (ext === '.html') {
+      content = content.toString('utf8').replaceAll('__SITE_ORIGIN__', siteOrigin(req));
+    }
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     });
@@ -695,7 +711,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
   }
-  return serveStatic(res, pathname);
+  return serveStatic(req, res, pathname);
 });
 
 server.listen(PORT, () => {
