@@ -9,6 +9,18 @@
       "tagline": "Matcha lover • cozy aesthetics & silver jewelry",
       "items": [
         {
+          "id": "w-ammu-50a8d743",
+          "title": "trip to bora bora",
+          "url": "",
+          "price": "",
+          "tag": "Need ASAP",
+          "icon": "camera",
+          "note": "",
+          "claimedBy": "",
+          "fulfilled": false,
+          "createdAt": "2026-12-02T16:15:23.212Z"
+        },
+        {
           "id": "w-ammu-1",
           "title": "Rhode Peptide Lip Tint",
           "url": "https://www.rhodeskin.com/products/peptide-lip-tint",

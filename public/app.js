@@ -237,15 +237,6 @@
   const fetchTitleBtn = document.getElementById('fetchTitleBtn');
   const linkFetchHint = document.getElementById('linkFetchHint');
 
-  // Claim Modal Elements
-  const claimModal = document.getElementById('claimModal');
-  const claimForm = document.getElementById('claimForm');
-  const claimFriendId = document.getElementById('claimFriendId');
-  const claimItemId = document.getElementById('claimItemId');
-  const claimItemPreview = document.getElementById('claimItemPreview');
-  const claimedBySelect = document.getElementById('claimedBySelect');
-  const fulfilledCheckbox = document.getElementById('fulfilledCheckbox');
-
   // Tagline Modal Elements
   const taglineModal = document.getElementById('taglineModal');
   const taglineForm = document.getElementById('taglineForm');
@@ -564,13 +555,7 @@
           </button>
         `;
       })
-      .join('') + `
-        <button type="button" class="playing-card-btn add-friend-card" id="addFriendCard" title="Add a friend" aria-label="Add a friend">
-          <div class="playing-card-face"><span class="add-friend-plus">+</span></div>
-          <span class="card-friend-caption">Add</span>
-        </button>`;
-
-    document.getElementById('addFriendCard').addEventListener('click', () => openTaglineModal(null));
+      .join('');
 
     playingCardsRow.querySelectorAll('.playing-card-btn[data-friend-card]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -635,14 +620,9 @@
     const iconData = PIXEL_ICONS[item.icon] || PIXEL_ICONS.heart;
     const validLink = safeUrl(item.url);
     const hostname = validLink ? extractHost(validLink) : '';
-    const claimText = item.fulfilled
-      ? `Gifted${item.claimedBy ? ` by ${item.claimedBy}` : ''}!`
-      : item.claimedBy
-        ? `Claimed by ${item.claimedBy}`
-        : '';
 
     return `
-      <article class="wish-dialogue-box ${item.fulfilled ? 'fulfilled' : ''}" data-item-id="${escapeHtml(item.id)}">
+      <article class="wish-dialogue-box" data-item-id="${escapeHtml(item.id)}">
         <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
 
         <div>
@@ -663,7 +643,6 @@
           ${item.note ? `<p class="wish-note">${escapeHtml(item.note)}</p>` : ''}
         </div>
 
-        ${claimText ? `<div class="wish-claim-banner">♥ ${escapeHtml(claimText)}</div>` : ''}
 
         <div class="wish-box-footer">
           <div class="wish-link-group">
@@ -679,7 +658,6 @@
             }
           </div>
           <div class="wish-action-btns">
-            <button type="button" class="icon-action-btn claim-btn" data-friend="${escapeHtml(friend.id)}" data-id="${escapeHtml(item.id)}" title="Claim or mark gifted" aria-label="Claim or mark gifted">${item.claimedBy || item.fulfilled ? '♥' : '♡'}</button>
             <button type="button" class="icon-action-btn edit-btn" data-friend="${escapeHtml(friend.id)}" data-id="${escapeHtml(item.id)}" title="Edit" aria-label="Edit wish">✎</button>
             <button type="button" class="icon-action-btn danger delete-btn" data-friend="${escapeHtml(friend.id)}" data-id="${escapeHtml(item.id)}" title="Delete" aria-label="Delete wish">✕</button>
           </div>
@@ -775,12 +753,6 @@
       });
     });
 
-    boardsContainer.querySelectorAll('.claim-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openClaimModal(btn.dataset.friend, btn.dataset.id);
-      });
-    });
-
     boardsContainer.querySelectorAll('.delete-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         deleteWishItem(btn.dataset.friend, btn.dataset.id);
@@ -852,14 +824,6 @@
       .map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`)
       .join('');
     if (state.data.friends.some((f) => f.id === keepWish)) wishFriend.value = keepWish;
-
-    const keepClaim = claimedBySelect.value;
-    const names = state.data.friends.map((f) => f.name);
-    if (keepClaim && !names.includes(keepClaim)) names.push(keepClaim);
-    claimedBySelect.innerHTML =
-      '<option value="">No one yet (Unclaim)</option>' +
-      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
-    claimedBySelect.value = keepClaim;
   }
 
   function renderAll() {
@@ -929,26 +893,6 @@
     wishModal.classList.add('hidden');
   }
 
-  function openClaimModal(friendId, itemId) {
-    const friend = state.data.friends.find((f) => f.id === friendId);
-    const item = friend && friend.items.find((i) => i.id === itemId);
-    if (!item) return;
-
-    claimFriendId.value = friendId;
-    claimItemId.value = itemId;
-    claimItemPreview.textContent = `${friend.name}: ${item.title}`;
-    if (item.claimedBy && ![...claimedBySelect.options].some((o) => o.value === item.claimedBy)) {
-      claimedBySelect.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(item.claimedBy)}">${escapeHtml(item.claimedBy)}</option>`);
-    }
-    claimedBySelect.value = item.claimedBy || '';
-    fulfilledCheckbox.checked = Boolean(item.fulfilled);
-    claimModal.classList.remove('hidden');
-  }
-
-  function closeClaimModal() {
-    claimModal.classList.add('hidden');
-  }
-
   // friendId = null opens the modal in "add a friend" mode
   function openTaglineModal(friendId) {
     const isNew = !friendId;
@@ -964,7 +908,7 @@
     taglineInput.value = friend.tagline || '';
     profileName.value = friend.name || '';
     profileRank.value = friend.cardRank || 'A';
-    removeFriendBtn.classList.toggle('hidden', isNew || state.data.friends.length <= 1);
+    removeFriendBtn.classList.add('hidden');
     document.getElementById('profileSaveBtn').textContent = isNew ? 'ADD' : 'SAVE';
     document.getElementById('taglineModalTitle').textContent = isNew ? 'New Friend' : `${friend.name}'s Profile`;
     draftAvatar = getAvatar(friend);
@@ -1173,43 +1117,6 @@
     renderAll();
     showToast('Wish removed');
     if (window.PassSound) window.PassSound.play('delete');
-  }
-
-  async function saveClaimForm(e) {
-    e.preventDefault();
-    const friendId = claimFriendId.value;
-    const itemId = claimItemId.value;
-    const claimedBy = claimedBySelect.value;
-    const fulfilled = fulfilledCheckbox.checked;
-
-    const friend = state.data.friends.find((f) => f.id === friendId);
-    const item = friend && friend.items.find((i) => i.id === itemId);
-    if (!item) return;
-
-    if (state.backendAvailable) {
-      try {
-        const res = await fetch(`/api/wishlists/${friendId}/items/${itemId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ claimedBy, fulfilled }),
-        });
-        if (!res.ok) throw new Error('Could not update gift status');
-        const updated = await res.json();
-        Object.assign(item, updated);
-      } catch (err) {
-        showToast(err.message);
-        return;
-      }
-    } else {
-      item.claimedBy = claimedBy;
-      item.fulfilled = fulfilled;
-    }
-
-    saveLocalData(state.data);
-    closeClaimModal();
-    renderAll();
-    showToast('Gift status updated!');
-    if (window.PassSound) window.PassSound.play('claim');
   }
 
   async function saveTaglineForm(e) {
@@ -1426,9 +1333,6 @@
   wishForm.addEventListener('submit', saveWishForm);
   fetchTitleBtn.addEventListener('click', handleFetchLinkTitle);
 
-  document.getElementById('closeClaimModalBtn').addEventListener('click', closeClaimModal);
-  document.getElementById('cancelClaimBtn').addEventListener('click', closeClaimModal);
-  claimForm.addEventListener('submit', saveClaimForm);
 
   document.getElementById('closeTaglineModalBtn').addEventListener('click', closeTaglineModal);
   document.getElementById('cancelTaglineBtn').addEventListener('click', closeTaglineModal);
@@ -1441,7 +1345,7 @@
   clubForm.addEventListener('submit', saveClubForm);
 
   // Close modals on backdrop click or Escape
-  [wishModal, claimModal, taglineModal, clubModal].forEach((backdrop) => {
+  [wishModal, taglineModal, clubModal].forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
         backdrop.classList.add('hidden');
@@ -1452,7 +1356,6 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       wishModal.classList.add('hidden');
-      claimModal.classList.add('hidden');
       taglineModal.classList.add('hidden');
       clubModal.classList.add('hidden');
     }
