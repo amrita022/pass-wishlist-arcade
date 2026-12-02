@@ -1822,3 +1822,157 @@ body.intro .wish-dialogue-box:nth-child(3) { animation-delay: 0.16s; }
 .hero-title-wrap {
   position: static;
 }
+
+/* ---------------- Ticking birthday countdown ---------------- */
+.bday-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------------- Birthday day: the big celebration ---------------- */
+.hero-party {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.birthday-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* Pixel bunting flags hanging across the top */
+.bunting {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  overflow: hidden;
+  border-top: 3px solid var(--ink-cream);
+}
+
+.bunting i {
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  margin: 0 6px;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 22px solid #ffe08a;
+  transform-origin: top center;
+  animation: flag-sway 2.4s ease-in-out infinite;
+}
+
+.bunting i:nth-child(4n + 2) { border-top-color: #ffb3be; animation-delay: -0.6s; }
+.bunting i:nth-child(4n + 3) { border-top-color: #7fa7d9; animation-delay: -1.2s; }
+.bunting i:nth-child(4n + 4) { border-top-color: #fff8ee; animation-delay: -1.8s; }
+
+@keyframes flag-sway {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+.birthday-banner-text {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px;
+  font-family: var(--font-arcade);
+  font-size: clamp(0.7rem, 2vw, 1.05rem);
+  letter-spacing: 0.08em;
+  color: var(--crimson-deep);
+  background: #ffe08a;
+  border: 3px solid var(--ink-cream);
+  border-radius: 8px;
+  box-shadow: 0 5px 0 var(--crimson-deep);
+  animation: banner-bounce 1.2s ease-in-out infinite;
+  text-align: center;
+}
+
+@keyframes banner-bounce {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1deg); }
+}
+
+/* Leave room for the banner above the hearts */
+body.is-birthday .hero-card {
+  padding-top: 150px;
+}
+
+/* Special background for the whole hero on the day */
+body.is-birthday .hero-card {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 224, 138, 0.16), transparent 40%),
+    radial-gradient(circle at 80% 70%, rgba(255, 179, 190, 0.18), transparent 45%),
+    var(--crimson);
+}
+
+/* Balloons drifting up */
+.balloons {
+  position: absolute;
+  inset: 0;
+}
+
+.balloon {
+  position: absolute;
+  bottom: -70px;
+  animation: balloon-rise linear infinite;
+  filter: drop-shadow(0 3px 0 rgba(56, 12, 14, 0.3));
+}
+
+.balloon svg { display: block; }
+
+@keyframes balloon-rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate(14px, -55vh); }
+  92% { opacity: 1; }
+  100% { transform: translate(-6px, -110vh); opacity: 0; }
+}
+
+/* The birthday person's playing card glows gold and bounces */
+.playing-card-btn.is-birthday .playing-card-face {
+  border-color: #ffe08a;
+  box-shadow:
+    0 0 0 4px #ffe08a,
+    0 0 26px 6px rgba(255, 224, 138, 0.55),
+    0 8px 0 var(--crimson-deep);
+}
+
+.playing-card-btn.is-birthday {
+  animation: bunny-hop 1.6s ease-in-out infinite;
+}
+
+.playing-card-btn.is-birthday .card-friend-caption {
+  background: #ffe08a;
+  color: var(--crimson-deep);
+  border-color: #fff8ee;
+}
+
+/* Birthday person's own section */
+.friend-board-card.birthday-today {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 224, 138, 0.06) 0 14px, transparent 14px 28px),
+    var(--crimson);
+}
+
+.friend-board-card.birthday-today .board-avatar {
+  border-color: #ffe08a;
+  box-shadow: 0 0 0 3px #ffe08a, 0 0 22px rgba(255, 224, 138, 0.6), 0 4px 0 rgba(56, 14, 17, 0.45);
+}
+
+@media (max-width: 720px) {
+  body.is-birthday .hero-card { padding-top: 140px; }
+  .birthday-banner-text { gap: 8px; padding: 8px 12px; }
+  .birthday-banner-text svg { width: 22px; height: 22px; }
+}

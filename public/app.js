@@ -206,6 +206,8 @@
   const storageStatus = document.getElementById('storageStatus');
   const heroPillAll = document.getElementById('heroPillAll');
   const nextBirthdayChip = document.getElementById('nextBirthdayChip');
+  const birthdayBanner = document.getElementById('birthdayBanner');
+  const heroParty = document.getElementById('heroParty');
   const heroTitleEl = document.getElementById('heroTitle');
 
   // Wish Modal Elements
@@ -373,7 +375,7 @@
     return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
   }
 
-  function renderAvatarSvg(avatar, size = 64) {
+  function renderAvatarSvg(avatar, size = 64, { partyHat = false } = {}) {
     const skin = AVATAR_PALETTE.skin[avatar.skin];
     const hair = AVATAR_PALETTE.hair[avatar.hair];
     const top = AVATAR_PALETTE.top[avatar.top];
@@ -400,11 +402,24 @@
     // Eyes, blush, smile
     parts.push(px(6, 7, 1, 1, ink), px(9, 7, 1, 1, ink), px(5, 8, 1, 1, blush), px(10, 8, 1, 1, blush), px(7, 9, 2, 1, '#c2414c'));
 
-    // Accessories
-    if (avatar.accessory === 'bow') {
+    // Accessories (the party hat replaces anything worn on top of the head)
+    const onHead = avatar.accessory === 'bow' || avatar.accessory === 'star' || avatar.accessory === 'headphones';
+    if (partyHat) {
+      parts.push(
+        px(7, -3, 2, 1, '#ffe08a'),
+        px(7, -2, 2, 1, '#ff5866'),
+        px(6, -1, 4, 1, '#7fa7d9'),
+        px(6, 0, 4, 1, '#ff5866'),
+        px(5, 1, 6, 1, '#ffe08a'),
+        px(5, 2, 6, 1, '#ff5866')
+      );
+    }
+    if (partyHat && onHead) {
+      // skip: no room under the hat
+    } else if (avatar.accessory === 'bow') {
       parts.push(px(10, 1, 2, 2, '#ff5866'), px(13, 1, 2, 2, '#ff5866'), px(12, 2, 1, 1, '#d32b37'));
     }
-    if (avatar.accessory === 'star') {
+    else if (avatar.accessory === 'star') {
       parts.push(px(11, 1, 1, 3, '#ffe08a'), px(10, 2, 3, 1, '#ffe08a'));
     }
     if (avatar.accessory === 'glasses') {
@@ -414,11 +429,12 @@
         px(7.75, 6.75, 0.5, 0.5, ink)
       );
     }
-    if (avatar.accessory === 'headphones') {
+    if (avatar.accessory === 'headphones' && !partyHat) {
       parts.push(px(3, 1, 10, 1, ink), px(2, 2, 1, 4, ink), px(13, 2, 1, 4, ink), px(1, 6, 3, 3, '#ff5866'), px(12, 6, 3, 3, '#ff5866'));
     }
 
-    return `<svg class="pixel-avatar" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${parts.join('')}</svg>`;
+    const viewBox = partyHat ? '0 -3 16 19' : '0 0 16 16';
+    return `<svg class="pixel-avatar" viewBox="${viewBox}" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${parts.join('')}</svg>`;
   }
 
 
@@ -459,41 +475,113 @@
     </svg>`;
   }
 
+  // Milliseconds until the start of the next birthday (0 while it's the birthday)
+  function msUntilBirthday(mmdd, now = new Date()) {
+    const days = daysUntilBirthday(mmdd, now);
+    if (days === null) return null;
+    if (days === 0) return 0;
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    return Math.max(0, target - now);
+  }
+
+  function countdownText(mmdd) {
+    const ms = msUntilBirthday(mmdd);
+    if (ms === null) return '';
+    if (ms === 0) return 'TODAY!';
+    const total = Math.floor(ms / 1000);
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d}D ${pad(h)}H ${pad(m)}M ${pad(sec)}S`;
+  }
+
+  function isBirthdayToday(friend) {
+    return daysUntilBirthday(friend.birthday) === 0;
+  }
+
   function birthdayChipHtml(friend) {
-    const days = daysUntilBirthday(friend.birthday);
-    if (days === null) return '';
-    const label = days === 0 ? 'TODAY!' : days === 1 ? '1 DAY' : `${days} DAYS`;
-    return `<span class="birthday-chip ${days === 0 ? 'is-today' : ''}" title="Birthday: ${formatBirthday(friend.birthday)}">${cakeSvg(20)}<span>${label}</span></span>`;
+    if (daysUntilBirthday(friend.birthday) === null) return '';
+    const today = isBirthdayToday(friend);
+    return `<span class="birthday-chip ${today ? 'is-today' : ''}" title="Birthday: ${formatBirthday(friend.birthday)}">${cakeSvg(20)}<span class="bday-count" data-bday="${escapeHtml(friend.birthday)}">${countdownText(friend.birthday)}</span></span>`;
   }
 
   function renderNextBirthday() {
-    const upcoming = state.data.friends
+    const withBday = state.data.friends
       .map((f) => ({ f, days: daysUntilBirthday(f.birthday) }))
-      .filter((x) => x.days !== null && x.days <= 14)
-      .sort((a, b) => a.days - b.days)[0];
+      .filter((x) => x.days !== null);
+    const todays = withBday.filter((x) => x.days === 0).map((x) => x.f);
+
+    // Big banner + confetti across the top on the day
+    if (todays.length) {
+      const names = todays.map((f) => escapeHtml(f.name.toUpperCase()));
+      const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0];
+      birthdayBanner.innerHTML = `
+        <div class="bunting" aria-hidden="true">${'<i></i>'.repeat(24)}</div>
+        <div class="birthday-banner-text">${cakeSvg(30)}<span>HAPPY BIRTHDAY ${who}!</span>${cakeSvg(30)}</div>`;
+      birthdayBanner.classList.remove('hidden');
+      heroParty.innerHTML = birthdayPartyHtml(26) + balloonsHtml();
+      document.body.classList.add('is-birthday');
+    } else {
+      birthdayBanner.classList.add('hidden');
+      birthdayBanner.innerHTML = '';
+      heroParty.innerHTML = '';
+      document.body.classList.remove('is-birthday');
+    }
+
+    // Small chip under the cards for the next upcoming birthday (within 2 weeks)
+    const upcoming = withBday.filter((x) => x.days > 0 && x.days <= 14).sort((a, b) => a.days - b.days)[0];
     if (!upcoming) {
       nextBirthdayChip.classList.add('hidden');
       return;
     }
-    const { f, days } = upcoming;
-    nextBirthdayChip.innerHTML = `${cakeSvg(22)}<span>${
-      days === 0 ? `HAPPY BIRTHDAY ${escapeHtml(f.name.toUpperCase())}!` : `${escapeHtml(f.name.toUpperCase())} · ${days === 1 ? '1 DAY' : `${days} DAYS`}`
-    }</span>`;
-    nextBirthdayChip.classList.toggle('is-today', days === 0);
+    const { f } = upcoming;
+    nextBirthdayChip.innerHTML = `${cakeSvg(22)}<span>${escapeHtml(f.name.toUpperCase())} · <span class="bday-count" data-bday="${escapeHtml(f.birthday)}">${countdownText(f.birthday)}</span></span>`;
     nextBirthdayChip.classList.remove('hidden');
   }
 
-  function birthdayPartyHtml() {
+  function balloonsHtml() {
+    const colors = ['#ff5866', '#ffe08a', '#7fa7d9', '#ffb3be', '#8fb573'];
+    let html = '<div class="balloons" aria-hidden="true">';
+    for (let i = 0; i < 7; i++) {
+      const c = colors[i % colors.length];
+      html += `<span class="balloon" style="left:${6 + i * 14}%;animation-delay:${-(i * 1.7).toFixed(1)}s;animation-duration:${(9 + (i % 3) * 2)}s">
+        <svg viewBox="0 0 8 14" width="30" height="52" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="4" height="1" fill="${c}"/><rect x="1" y="1" width="6" height="5" fill="${c}"/>
+          <rect x="2" y="6" width="4" height="1" fill="${c}"/><rect x="3" y="7" width="2" height="1" fill="${c}"/>
+          <rect x="2" y="2" width="1" height="2" fill="#fff8ee" opacity="0.7"/>
+          <rect x="4" y="8" width="1" height="2" fill="#fff8ee"/><rect x="3" y="10" width="1" height="2" fill="#fff8ee"/><rect x="4" y="12" width="1" height="2" fill="#fff8ee"/>
+        </svg></span>`;
+    }
+    return html + '</div>';
+  }
+
+  // Tick every countdown once a second; re-render when the date changes (midnight rollover)
+  let lastDayKey = new Date().toDateString();
+  setInterval(() => {
+    const dayKey = new Date().toDateString();
+    if (dayKey !== lastDayKey) {
+      lastDayKey = dayKey;
+      if (state.data) renderAll();
+      return;
+    }
+    document.querySelectorAll('.bday-count[data-bday]').forEach((el) => {
+      el.textContent = countdownText(el.dataset.bday);
+    });
+  }, 1000);
+
+  function birthdayPartyHtml(count = 14) {
     const bits = ['#ffe08a', '#ffb3be', '#fff8ee', '#7fa7d9', '#8fb573'];
     let html = '<div class="birthday-party" aria-hidden="true">';
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < count; i++) {
       html += `<span style="left:${(i * 7.3 + 3) % 100}%;--c:${bits[i % bits.length]};animation-delay:${-(i * 0.47).toFixed(2)}s;animation-duration:${(3.2 + (i % 4) * 0.6).toFixed(1)}s"></span>`;
     }
     return html + '</div>';
   }
 
   function buildPlayingCardCenter(friend) {
-    const avatarSvg = renderAvatarSvg(getAvatar(friend), 72);
+    const avatarSvg = renderAvatarSvg(getAvatar(friend), 72, { partyHat: isBirthdayToday(friend) });
     if (friend.cardRank === 'LUCKY') {
       return `
         <div class="lucky-inner-frame">
@@ -517,7 +605,7 @@
         return `
           <button
             type="button"
-            class="playing-card-btn ${isSelected ? 'selected' : ''}"
+            class="playing-card-btn ${isSelected ? 'selected' : ''} ${isBirthdayToday(friend) ? 'is-birthday' : ''}"
             data-friend-card="${escapeHtml(friend.id)}"
             aria-pressed="${isSelected}"
           >
@@ -683,7 +771,7 @@
             <div class="board-top-bar">
               <div class="board-name-row">
                 <button type="button" class="board-avatar" data-edit-tagline="${escapeHtml(friend.id)}" title="Edit ${escapeHtml(friend.name)}'s profile" aria-label="Edit ${escapeHtml(friend.name)}'s profile">
-                  ${renderAvatarSvg(getAvatar(friend), 64)}
+                  ${renderAvatarSvg(getAvatar(friend), 64, { partyHat: isBirthdayToday(friend) })}
                 </button>
                 <div class="cursive-pill">${escapeHtml(friend.name)}</div>
               </div>
