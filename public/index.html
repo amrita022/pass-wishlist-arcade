@@ -136,6 +136,7 @@
         </div>
 
         <div class="control-actions">
+          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY</button>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -299,11 +300,47 @@
     </div>
   </div>
 
+  <!-- Gift Catch mini-game -->
+  <div id="gameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+    <div class="modal-arcade-box game-box">
+      <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <button type="button" class="modal-close-btn" id="closeGameBtn" aria-label="Close game">✕</button>
+      <div class="cursive-pill modal-cursive-header" id="gameModalTitle">Mini Arcade</div>
+      <div class="game-tabs" role="tablist" aria-label="Choose a game">
+        <button type="button" role="tab" class="game-tab active" data-game="catch" aria-selected="true" aria-controls="catchPane">Gift Catch</button>
+        <button type="button" role="tab" class="game-tab" data-game="memory" aria-selected="false" aria-controls="memoryPane">Memory Match</button>
+      </div>
+      <div id="catchPane" role="tabpanel">
+        <div class="game-hud">
+          <span>SCORE <b id="gameScore">00000</b></span>
+          <span id="gameLives" class="game-lives" aria-label="Lives">♥♥♥</span>
+          <span>BEST <b id="gameBest">00000</b></span>
+        </div>
+        <canvas id="gameCanvas" class="game-canvas" aria-label="Gift Catch game"></canvas>
+        <p class="game-help">← → or drag to move · don't drop the gifts</p>
+      </div>
+      <div id="memoryPane" role="tabpanel" class="hidden">
+        <div class="game-hud">
+          <span>MOVES <b id="memMoves">00</b></span>
+          <span>PAIRS <b id="memPairs">0/8</b></span>
+          <span>BEST <b id="memBest">--</b></span>
+        </div>
+        <div id="memGrid" class="mem-grid" aria-label="Memory Match cards"></div>
+        <div id="memWin" class="mem-win hidden" role="status"></div>
+        <div class="mem-actions">
+          <button type="button" id="memRestart" class="mini-pixel-btn">↻ New game</button>
+        </div>
+        <p class="game-help">flip two cards · find all 8 pairs in as few moves as you can</p>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <button type="button" id="soundToggle" class="sound-toggle"></button>
 
   <script src="sound.js"></script>
   <script src="app.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>

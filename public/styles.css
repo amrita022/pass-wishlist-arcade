@@ -2363,3 +2363,175 @@ body.is-birthday .hero-card {
     min-height: 0;
   }
 }
+
+/* ---------------- Gift Catch mini-game ---------------- */
+.play-btn {
+  background: var(--crimson-deep);
+}
+
+.game-box {
+  max-width: 420px;
+  text-align: center;
+}
+
+.game-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 10px;
+  font-family: var(--font-arcade);
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+}
+
+.game-hud b {
+  color: #ffd66b;
+  font-weight: 400;
+}
+
+.game-lives {
+  color: var(--blush-pink);
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 160 / 200;
+  max-height: 60dvh;
+  margin: 0 auto;
+  border: 4px solid var(--ink-cream);
+  border-radius: 6px;
+  image-rendering: pixelated;
+  touch-action: none;
+  cursor: pointer;
+  background: var(--bg-cream);
+}
+
+.game-help {
+  margin: 10px 0 0;
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  color: rgba(255, 248, 238, 0.82);
+}
+
+@media (max-width: 720px) {
+  .control-actions {
+    gap: 8px;
+  }
+}
+
+/* ---------------- Mini Arcade tabs + Memory Match ---------------- */
+.game-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.game-tab {
+  border: 2px solid var(--ink-cream);
+  background: transparent;
+  color: var(--ink-cream);
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.game-tab.active {
+  background: var(--card-cream);
+  color: var(--crimson);
+}
+
+.mem-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.mem-card {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  perspective: 400px;
+}
+
+.mem-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.3s ease;
+}
+
+.mem-card.flipped .mem-inner {
+  transform: rotateY(180deg);
+}
+
+.mem-back,
+.mem-front {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--ink-cream);
+  border-radius: 8px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.mem-back {
+  background:
+    repeating-linear-gradient(45deg, var(--crimson-deep) 0 4px, var(--crimson-dark) 4px 8px);
+  color: var(--blush-pink);
+  font-size: 1.2rem;
+}
+
+.mem-card:hover:not(.flipped) .mem-back {
+  background:
+    repeating-linear-gradient(45deg, var(--crimson-dark) 0 4px, var(--crimson-soft) 4px 8px);
+}
+
+.mem-front {
+  background: var(--card-cream);
+  transform: rotateY(180deg);
+}
+
+.mem-front svg {
+  width: 70%;
+  height: 70%;
+}
+
+.mem-card.matched .mem-front {
+  border-color: #ffd66b;
+  box-shadow: 0 0 0 2px rgba(255, 214, 107, 0.5);
+}
+
+.mem-win {
+  margin-top: 12px;
+  font-family: var(--font-arcade);
+  font-size: 0.6rem;
+  line-height: 1.6;
+  color: #ffd66b;
+}
+
+.mem-actions {
+  margin-top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mem-inner {
+    transition: none;
+  }
+}
