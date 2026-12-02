@@ -237,9 +237,6 @@ const fileStore = {
     writeFileData(data);
     return true;
   },
-  async replaceAll(data) {
-    writeFileData(data);
-  },
 };
 
 // ---- MongoDB storage ----
@@ -335,20 +332,6 @@ const mongoStore = {
       .collection('friends')
       .updateOne({ _id: friendId, 'items.id': itemId }, { $pull: { items: { id: itemId } } });
     return result.modifiedCount === 1;
-  },
-  async replaceAll(data) {
-    const db = await getMongoDb();
-    const friends = db.collection('friends');
-    const docs = data.friends.map((f, i) => toFriendDoc(f, i));
-    await friends.bulkWrite(
-      docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } }))
-    );
-    await friends.deleteMany({ _id: { $nin: docs.map((d) => d._id) } });
-    await db.collection('settings').updateOne(
-      { _id: 'club' },
-      { $set: { clubName: data.clubName || 'PASS', heroTitle: data.heroTitle || 'OUR WISHLIST ARCADE' } },
-      { upsert: true }
-    );
   },
 };
 
@@ -487,7 +470,6 @@ function sanitizeText(value, maxLen) {
 }
 
 const VALID_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'LUCKY'];
-const MAX_FRIENDS = 12;
 
 function isValidBirthday(value) {
   const m = /^(\d{2})-(\d{2})$/.exec(value);
@@ -546,37 +528,6 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, preview);
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Could not fetch link title.' });
-    }
-  }
-
-  // GET /api/export
-  if (req.method === 'GET' && pathname === '/api/export') {
-    const data = await store.getAll();
-    res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="our-wishlist-club.json"',
-    });
-    return res.end(JSON.stringify(data, null, 2));
-  }
-
-  // POST /api/import
-  if (req.method === 'POST' && pathname === '/api/import') {
-    try {
-      const body = await readBody(req, 1024 * 1024);
-      if (!body || !Array.isArray(body.friends) || body.friends.length < 1 || body.friends.length > MAX_FRIENDS) {
-        return sendJson(res, 400, { error: 'Invalid wishlist backup format.' });
-      }
-      const seen = new Set();
-      for (const f of body.friends) {
-        if (!f || typeof f.id !== 'string' || !/^[a-z0-9-]+$/.test(f.id) || seen.has(f.id) || !Array.isArray(f.items)) {
-          return sendJson(res, 400, { error: 'Invalid friend entry in backup.' });
-        }
-        seen.add(f.id);
-      }
-      await store.replaceAll(body);
-      return sendJson(res, 200, await store.getAll());
-    } catch (err) {
-      return sendJson(res, 400, { error: err.message || 'Failed to import backup.' });
     }
   }
 

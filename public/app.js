@@ -203,7 +203,6 @@
   const playingCardsRow = document.getElementById('playingCardsRow');
   const boardsContainer = document.getElementById('boardsContainer');
   const totalWishCounter = document.getElementById('totalWishCounter');
-  const storageStatus = document.getElementById('storageStatus');
   const heroPillAll = document.getElementById('heroPillAll');
   const nextBirthdayChip = document.getElementById('nextBirthdayChip');
   const birthdayBanner = document.getElementById('birthdayBanner');
@@ -239,8 +238,6 @@
   const profileRank = document.getElementById('profileRank');
   let draftAvatar = null;
 
-  const exportBtn = document.getElementById('exportBtn');
-  const importInput = document.getElementById('importInput');
   const toastEl = document.getElementById('toast');
 
   let toastTimer = null;
@@ -316,11 +313,9 @@
       state.data = data;
       state.backendAvailable = true;
       saveLocalData(data);
-      storageStatus.textContent = 'Synced to server (data/wishlists.json)';
     } catch {
       state.backendAvailable = false;
       state.data = loadLocalData();
-      storageStatus.textContent = 'Offline browser mode (saved in localStorage)';
     }
     renderAll();
   }
@@ -1309,51 +1304,6 @@
     if (e.key === 'Escape') {
       wishModal.classList.add('hidden');
       taglineModal.classList.add('hidden');
-    }
-  });
-
-  // Export & Import JSON backups
-  exportBtn.addEventListener('click', () => {
-    if (state.backendAvailable) {
-      window.location.href = '/api/export';
-      return;
-    }
-    const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'our-wishlist-club.json';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
-
-  importInput.addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      if (state.backendAvailable) {
-        const res = await fetch('/api/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parsed),
-        });
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error || 'Invalid backup file');
-        }
-        state.data = await res.json();
-      } else {
-        if (!parsed || !Array.isArray(parsed.friends)) throw new Error('Invalid backup file');
-        state.data = parsed;
-      }
-      saveLocalData(state.data);
-      renderAll();
-      showToast('Wishlists restored!');
-    } catch (err) {
-      showToast(err.message || 'Could not import JSON');
-    } finally {
-      importInput.value = '';
     }
   });
 
