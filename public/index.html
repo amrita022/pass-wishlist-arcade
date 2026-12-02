@@ -84,6 +84,7 @@
       </div>
 
       <div class="hero-cursive-pill-wrap">
+        <div id="nextBirthdayChip" class="next-birthday-chip hidden" title="Next birthday"></div>
         <button type="button" id="heroPillAll" class="hero-show-all hidden">♡ show everyone</button>
       </div>
 
@@ -283,19 +284,42 @@
 
   <!-- Edit Friend Note Modal -->
   <div id="taglineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="taglineModalTitle">
-    <div class="modal-arcade-box compact">
+    <div class="modal-arcade-box">
       <div class="dialogue-dots" aria-hidden="true"><span></span><span></span><span></span></div>
       <button type="button" class="modal-close-btn" id="closeTaglineModalBtn" aria-label="Close modal">✕</button>
-      <div class="cursive-pill modal-cursive-header" id="taglineModalTitle">Edit Wishlist Note</div>
+      <div class="cursive-pill modal-cursive-header" id="taglineModalTitle">Profile</div>
       <form id="taglineForm" class="wish-form">
         <input type="hidden" id="taglineFriendId" />
-        <div class="form-field">
-          <label for="taglineInput">Bio / Sizes / Birthday Note</label>
-          <input id="taglineInput" type="text" maxlength="120" placeholder="e.g. Ring size 6 • Birthday May 14 • Loves matcha" />
+
+        <div class="avatar-builder">
+          <div class="avatar-preview" id="avatarPreview" aria-hidden="true"></div>
+          <div class="avatar-options" id="avatarOptions"></div>
+        </div>
+
+        <div class="form-row two-col">
+          <div class="form-field">
+            <label for="taglineInput">Note</label>
+            <input id="taglineInput" type="text" maxlength="120" placeholder="e.g. Ring size 6 • loves matcha" />
+          </div>
+          <div class="form-field">
+            <label for="birthdayMonth">Birthday</label>
+            <div class="birthday-inputs">
+              <select id="birthdayMonth" aria-label="Birthday month">
+                <option value="">Month</option>
+                <option value="01">Jan</option><option value="02">Feb</option><option value="03">Mar</option>
+                <option value="04">Apr</option><option value="05">May</option><option value="06">Jun</option>
+                <option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option>
+                <option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option>
+              </select>
+              <select id="birthdayDay" aria-label="Birthday day">
+                <option value="">Day</option>
+              </select>
+            </div>
+          </div>
         </div>
         <div class="modal-actions">
           <button type="button" id="cancelTaglineBtn" class="mini-pixel-btn secondary">Cancel</button>
-          <button type="submit" class="pixel-start-btn small">SAVE NOTE</button>
+          <button type="submit" class="pixel-start-btn small">SAVE</button>
         </div>
       </form>
     </div>
@@ -303,6 +327,9 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <button type="button" id="soundToggle" class="sound-toggle"></button>
+
+  <script src="sound.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

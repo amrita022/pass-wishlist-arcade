@@ -204,6 +204,7 @@
   const totalWishCounter = document.getElementById('totalWishCounter');
   const storageStatus = document.getElementById('storageStatus');
   const heroPillAll = document.getElementById('heroPillAll');
+  const nextBirthdayChip = document.getElementById('nextBirthdayChip');
 
   // Wish Modal Elements
   const wishModal = document.getElementById('wishModal');
@@ -235,6 +236,11 @@
   const taglineForm = document.getElementById('taglineForm');
   const taglineFriendId = document.getElementById('taglineFriendId');
   const taglineInput = document.getElementById('taglineInput');
+  const avatarPreview = document.getElementById('avatarPreview');
+  const avatarOptions = document.getElementById('avatarOptions');
+  const birthdayMonth = document.getElementById('birthdayMonth');
+  const birthdayDay = document.getElementById('birthdayDay');
+  let draftAvatar = null;
 
   const exportBtn = document.getElementById('exportBtn');
   const importInput = document.getElementById('importInput');
@@ -337,24 +343,172 @@
     </svg>`;
   }
 
-  function buildPlayingCardCenter(friend) {
-    if (friend.id === 'ammu') {
-      return tinyHeartSvg(30);
+
+  // ---------------- Pixel Avatars ----------------
+  // Keep in sync with AVATAR_OPTIONS in server.js
+  const AVATAR_PALETTE = {
+    skin: { porcelain: '#fbe3d6', peach: '#f3c6a5', tan: '#d9a27a', brown: '#a8714f', deep: '#6e452f' },
+    hair: { black: '#2a1112', brown: '#5b3524', auburn: '#8e3b22', blonde: '#e3b25c', pink: '#ff8fa3' },
+    hairStyle: { long: 'Long', bob: 'Bob', bun: 'Bun', curly: 'Curly' },
+    top: { cream: '#fff8ee', pink: '#ffb3be', black: '#38181a', green: '#8fb573', blue: '#7fa7d9' },
+    accessory: { none: 'None', bow: 'Bow', glasses: 'Glasses', headphones: 'Phones', star: 'Star' },
+  };
+  const AVATAR_PART_LABELS = { skin: 'Skin', hair: 'Hair', hairStyle: 'Style', top: 'Top', accessory: 'Extra' };
+
+  const DEFAULT_AVATARS = {
+    ammu: { skin: 'tan', hair: 'black', hairStyle: 'long', top: 'green', accessory: 'bow' },
+    sejal: { skin: 'tan', hair: 'black', hairStyle: 'bob', top: 'pink', accessory: 'star' },
+    seli: { skin: 'tan', hair: 'brown', hairStyle: 'bun', top: 'black', accessory: 'headphones' },
+    pranjali: { skin: 'tan', hair: 'black', hairStyle: 'curly', top: 'cream', accessory: 'glasses' },
+  };
+
+  function getAvatar(friend) {
+    const base = DEFAULT_AVATARS[friend.id] || DEFAULT_AVATARS.ammu;
+    const out = {};
+    for (const key of Object.keys(AVATAR_PALETTE)) {
+      const value = friend.avatar && friend.avatar[key];
+      out[key] = value in AVATAR_PALETTE[key] ? value : base[key];
     }
+    return out;
+  }
+
+  function px(x, y, w, h, fill) {
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+  }
+
+  function renderAvatarSvg(avatar, size = 64) {
+    const skin = AVATAR_PALETTE.skin[avatar.skin];
+    const hair = AVATAR_PALETTE.hair[avatar.hair];
+    const top = AVATAR_PALETTE.top[avatar.top];
+    const ink = '#2a1112';
+    const blush = '#ff8f9c';
+    const parts = [];
+
+    // Hair behind the head
+    if (avatar.hairStyle === 'long') parts.push(px(3, 3, 10, 10, hair));
+    if (avatar.hairStyle === 'bob') parts.push(px(3, 3, 10, 7, hair));
+    if (avatar.hairStyle === 'curly') {
+      parts.push(px(3, 2, 10, 9, hair), px(2, 4, 1, 5, hair), px(13, 4, 1, 5, hair), px(4, 1, 2, 1, hair), px(7, 1, 2, 1, hair), px(10, 1, 2, 1, hair));
+    }
+    if (avatar.hairStyle === 'bun') parts.push(px(6, 0, 4, 2, hair), px(4, 2, 8, 3, hair));
+
+    // Shoulders / top + neck
+    parts.push(px(3, 13, 10, 3, top), px(2, 14, 12, 2, top), px(7, 11, 2, 2, skin));
+
+    // Face
+    parts.push(px(4, 4, 8, 7, skin));
+    // Fringe
+    parts.push(px(4, 3, 8, 1, hair), px(4, 4, 3, 1, hair), px(9, 4, 3, 1, hair), px(4, 5, 1, 2, hair), px(11, 5, 1, 2, hair));
+    if (avatar.hairStyle === 'long') parts.push(px(3, 5, 1, 8, hair), px(12, 5, 1, 8, hair));
+    // Eyes, blush, smile
+    parts.push(px(6, 7, 1, 1, ink), px(9, 7, 1, 1, ink), px(5, 8, 1, 1, blush), px(10, 8, 1, 1, blush), px(7, 9, 2, 1, '#c2414c'));
+
+    // Accessories
+    if (avatar.accessory === 'bow') {
+      parts.push(px(10, 1, 2, 2, '#ff5866'), px(13, 1, 2, 2, '#ff5866'), px(12, 2, 1, 1, '#d32b37'));
+    }
+    if (avatar.accessory === 'star') {
+      parts.push(px(11, 1, 1, 3, '#ffe08a'), px(10, 2, 3, 1, '#ffe08a'));
+    }
+    if (avatar.accessory === 'glasses') {
+      parts.push(
+        `<rect x="5.25" y="6.25" width="2.5" height="2" fill="rgba(255,255,255,0.25)" stroke="${ink}" stroke-width="0.5"/>`,
+        `<rect x="8.25" y="6.25" width="2.5" height="2" fill="rgba(255,255,255,0.25)" stroke="${ink}" stroke-width="0.5"/>`,
+        px(7.75, 6.75, 0.5, 0.5, ink)
+      );
+    }
+    if (avatar.accessory === 'headphones') {
+      parts.push(px(3, 1, 10, 1, ink), px(2, 2, 1, 4, ink), px(13, 2, 1, 4, ink), px(1, 6, 3, 3, '#ff5866'), px(12, 6, 3, 3, '#ff5866'));
+    }
+
+    return `<svg class="pixel-avatar" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${parts.join('')}</svg>`;
+  }
+
+
+  // ---------------- Birthdays ----------------
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function isLeapYear(y) {
+    return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  }
+
+  // Days from today until the next "MM-DD" (0 = today). Feb 29 counts as Feb 28 in non-leap years.
+  function daysUntilBirthday(mmdd, now = new Date()) {
+    const m = /^(\d{2})-(\d{2})$/.exec(mmdd || '');
+    if (!m) return null;
+    const month = Number(m[1]) - 1;
+    const day = Number(m[2]);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dateIn = (year) => new Date(year, month, month === 1 && day === 29 && !isLeapYear(year) ? 28 : day);
+    let next = dateIn(today.getFullYear());
+    if (next < today) next = dateIn(today.getFullYear() + 1);
+    return Math.round((next - today) / 86400000);
+  }
+
+  function formatBirthday(mmdd) {
+    const [mm, dd] = mmdd.split('-').map(Number);
+    return `${MONTH_NAMES[mm - 1]} ${dd}`;
+  }
+
+  function cakeSvg(size = 22) {
+    return `<svg class="pixel-cake" viewBox="0 0 12 12" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">
+      <rect class="flame" x="5" y="0" width="2" height="2" fill="#ffe08a"/>
+      <rect x="5" y="2" width="2" height="2" fill="#7fa7d9"/>
+      <rect x="1" y="4" width="10" height="3" fill="#ffb3be"/>
+      <rect x="1" y="5" width="10" height="1" fill="#fff8ee"/>
+      <rect x="1" y="7" width="10" height="4" fill="#fff8ee"/>
+      <rect x="1" y="8" width="10" height="1" fill="#ff5866"/>
+      <rect x="0" y="11" width="12" height="1" fill="#f4dfd0"/>
+    </svg>`;
+  }
+
+  function birthdayChipHtml(friend) {
+    const days = daysUntilBirthday(friend.birthday);
+    if (days === null) return '';
+    const label = days === 0 ? 'TODAY!' : days === 1 ? '1 DAY' : `${days} DAYS`;
+    return `<span class="birthday-chip ${days === 0 ? 'is-today' : ''}" title="Birthday: ${formatBirthday(friend.birthday)}">${cakeSvg(20)}<span>${label}</span></span>`;
+  }
+
+  function renderNextBirthday() {
+    const upcoming = state.data.friends
+      .map((f) => ({ f, days: daysUntilBirthday(f.birthday) }))
+      .filter((x) => x.days !== null && x.days <= 14)
+      .sort((a, b) => a.days - b.days)[0];
+    if (!upcoming) {
+      nextBirthdayChip.classList.add('hidden');
+      return;
+    }
+    const { f, days } = upcoming;
+    nextBirthdayChip.innerHTML = `${cakeSvg(22)}<span>${
+      days === 0 ? `HAPPY BIRTHDAY ${escapeHtml(f.name.toUpperCase())}!` : `${escapeHtml(f.name.toUpperCase())} · ${days === 1 ? '1 DAY' : `${days} DAYS`}`
+    }</span>`;
+    nextBirthdayChip.classList.toggle('is-today', days === 0);
+    nextBirthdayChip.classList.remove('hidden');
+  }
+
+  function birthdayPartyHtml() {
+    const bits = ['#ffe08a', '#ffb3be', '#fff8ee', '#7fa7d9', '#8fb573'];
+    let html = '<div class="birthday-party" aria-hidden="true">';
+    for (let i = 0; i < 14; i++) {
+      html += `<span style="left:${(i * 7.3 + 3) % 100}%;--c:${bits[i % bits.length]};animation-delay:${-(i * 0.47).toFixed(2)}s;animation-duration:${(3.2 + (i % 4) * 0.6).toFixed(1)}s"></span>`;
+    }
+    return html + '</div>';
+  }
+
+  function buildPlayingCardCenter(friend) {
+    const avatarSvg = renderAvatarSvg(getAvatar(friend), 72);
     if (friend.id === 'sejal') {
       return `
         <div class="lucky-inner-frame">
           <span class="lucky-word">LUCKY</span>
-          ${tinyHeartSvg(24)}
+          ${avatarSvg}
           <span class="lucky-word">YOU</span>
         </div>
       `;
     }
-    if (friend.id === 'seli') {
-      return `<div class="pips-grid-8">${Array(8).fill(tinyHeartSvg(12)).join('')}</div>`;
-    }
-    return `<div class="pips-grid-4">${Array(4).fill(tinyHeartSvg(15)).join('')}</div>`;
+    return avatarSvg;
   }
+
 
   function renderPlayingCards() {
     const friends = state.data.friends;
@@ -404,6 +558,7 @@
     totalWishCounter.textContent = String(totalCount).padStart(8, '0');
 
     heroPillAll.classList.toggle('hidden', state.selectedFriend === 'all');
+    renderNextBirthday();
   }
 
   function hoppingBunnyHtml() {
@@ -530,15 +685,22 @@
             }</div>`;
 
         return `
-          <section class="arcade-card friend-board-card" id="board-${escapeHtml(friend.id)}">
+          <section class="arcade-card friend-board-card ${daysUntilBirthday(friend.birthday) === 0 ? 'birthday-today' : ''}" id="board-${escapeHtml(friend.id)}">
+            ${daysUntilBirthday(friend.birthday) === 0 ? birthdayPartyHtml() : ''}
             <div class="pixel-ribbon pixel-ribbon-left" aria-hidden="true"></div>
             <div class="pixel-ribbon pixel-ribbon-right" aria-hidden="true"></div>
 
             <div class="board-top-bar">
-              <div class="cursive-pill">${escapeHtml(friend.name)}</div>
+              <div class="board-name-row">
+                <button type="button" class="board-avatar" data-edit-tagline="${escapeHtml(friend.id)}" title="Edit ${escapeHtml(friend.name)}'s profile" aria-label="Edit ${escapeHtml(friend.name)}'s profile">
+                  ${renderAvatarSvg(getAvatar(friend), 64)}
+                </button>
+                <div class="cursive-pill">${escapeHtml(friend.name)}</div>
+              </div>
               <div class="board-tagline-row">
+                ${birthdayChipHtml(friend)}
                 ${friend.tagline ? `<p class="board-tagline">${escapeHtml(friend.tagline)}</p>` : ''}
-                <button type="button" class="edit-tagline-btn" data-edit-tagline="${escapeHtml(friend.id)}" title="Edit note" aria-label="Edit ${escapeHtml(friend.name)}'s note">✎</button>
+                <button type="button" class="edit-tagline-btn" data-edit-tagline="${escapeHtml(friend.id)}" title="Edit profile" aria-label="Edit ${escapeHtml(friend.name)}'s profile">✎</button>
               </div>
             </div>
 
@@ -633,6 +795,22 @@
     setTimeout(() => document.body.classList.remove('intro'), 1600);
   }
 
+  if (window.PassSound) {
+    window.PassSound.mountToggle(document.getElementById('soundToggle'));
+  }
+
+  // Play the birthday jingle once, on the first click of the visit, if someone's birthday is today
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      if (!state.data) return;
+      if (state.data.friends.some((f) => daysUntilBirthday(f.birthday) === 0) && window.PassSound) {
+        setTimeout(() => window.PassSound.play('birthday'), 250);
+      }
+    },
+    { once: true }
+  );
+
   function renderAll() {
     if (!state.data) return;
     renderPlayingCards();
@@ -642,12 +820,14 @@
   }
 
   function selectFriend(friendId) {
+    if (window.PassSound) window.PassSound.play('select');
     state.selectedFriend = friendId;
     renderAll();
   }
 
   // ---------------- Modals & CRUD ----------------
   function openAddWishModal(defaultFriendId) {
+    if (window.PassSound) window.PassSound.play('click');
     wishModalTitle.textContent = 'Add a New Wish';
     editItemId.value = '';
     editOriginalFriendId.value = '';
@@ -715,9 +895,55 @@
     if (!friend) return;
     taglineFriendId.value = friendId;
     taglineInput.value = friend.tagline || '';
+    document.getElementById('taglineModalTitle').textContent = `${friend.name}'s Profile`;
+    draftAvatar = getAvatar(friend);
+    const [mm, dd] = (friend.birthday || '').split('-');
+    birthdayMonth.value = mm || '';
+    fillBirthdayDays(dd || '');
+    renderAvatarBuilder();
     taglineModal.classList.remove('hidden');
-    taglineInput.focus();
   }
+
+  function fillBirthdayDays(selected) {
+    const month = Number(birthdayMonth.value);
+    const max = month ? [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] : 31;
+    const keep = selected !== undefined ? selected : birthdayDay.value;
+    let html = '<option value="">Day</option>';
+    for (let d = 1; d <= max; d++) {
+      const v = String(d).padStart(2, '0');
+      html += `<option value="${v}">${d}</option>`;
+    }
+    birthdayDay.innerHTML = html;
+    birthdayDay.value = keep && Number(keep) <= max ? keep : '';
+  }
+
+  function renderAvatarBuilder() {
+    avatarPreview.innerHTML = renderAvatarSvg(draftAvatar, 112);
+    avatarOptions.innerHTML = Object.entries(AVATAR_PALETTE)
+      .map(([part, choices]) => {
+        const isColor = part === 'skin' || part === 'hair' || part === 'top';
+        const buttons = Object.entries(choices)
+          .map(([key, val]) => {
+            const selected = draftAvatar[part] === key;
+            return isColor
+              ? `<button type="button" class="swatch ${selected ? 'selected' : ''}" data-part="${part}" data-value="${key}" style="--swatch:${val}" title="${key}" aria-label="${AVATAR_PART_LABELS[part]}: ${key}" aria-pressed="${selected}"></button>`
+              : `<button type="button" class="option-chip ${selected ? 'selected' : ''}" data-part="${part}" data-value="${key}" aria-pressed="${selected}">${val}</button>`;
+          })
+          .join('');
+        return `<div class="avatar-option-row"><span class="avatar-option-label">${AVATAR_PART_LABELS[part]}</span><div class="avatar-option-choices">${buttons}</div></div>`;
+      })
+      .join('');
+  }
+
+  avatarOptions.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-part]');
+    if (!btn) return;
+    draftAvatar = { ...draftAvatar, [btn.dataset.part]: btn.dataset.value };
+    renderAvatarBuilder();
+    if (window.PassSound) window.PassSound.play('click');
+  });
+
+  birthdayMonth.addEventListener('change', () => fillBirthdayDays());
 
   function closeTaglineModal() {
     taglineModal.classList.add('hidden');
@@ -782,6 +1008,7 @@
         });
       }
       showToast('Wish added!');
+      if (window.PassSound) window.PassSound.play('add');
     } else if (originalFriendId === targetFriendId) {
       // Edit in same friend board
       if (state.backendAvailable) {
@@ -809,6 +1036,7 @@
         if (item) Object.assign(item, payload);
       }
       showToast('Wish updated!');
+      if (window.PassSound) window.PassSound.play('add');
     } else {
       // Moved wish to another friend
       const oldFriend = state.data.friends.find((f) => f.id === originalFriendId);
@@ -839,6 +1067,7 @@
           });
       }
       showToast('Wish moved & updated!');
+      if (window.PassSound) window.PassSound.play('add');
     }
 
     saveLocalData(state.data);
@@ -871,6 +1100,7 @@
     saveLocalData(state.data);
     renderAll();
     showToast('Wish removed');
+    if (window.PassSound) window.PassSound.play('delete');
   }
 
   async function saveClaimForm(e) {
@@ -907,6 +1137,7 @@
     closeClaimModal();
     renderAll();
     showToast('Gift status updated!');
+    if (window.PassSound) window.PassSound.play('claim');
   }
 
   async function saveTaglineForm(e) {
@@ -915,15 +1146,17 @@
     const tagline = taglineInput.value.trim();
     const friend = state.data.friends.find((f) => f.id === friendId);
     if (!friend) return;
+    const birthday = birthdayMonth.value && birthdayDay.value ? `${birthdayMonth.value}-${birthdayDay.value}` : '';
+    const avatar = { ...draftAvatar };
 
     if (state.backendAvailable) {
       try {
         const res = await fetch(`/api/friends/${friendId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tagline }),
+          body: JSON.stringify({ tagline, birthday, avatar }),
         });
-        if (!res.ok) throw new Error('Could not update note');
+        if (!res.ok) throw new Error('Could not save profile');
       } catch (err) {
         showToast(err.message);
         return;
@@ -931,10 +1164,13 @@
     }
 
     friend.tagline = tagline;
+    friend.birthday = birthday;
+    friend.avatar = avatar;
     saveLocalData(state.data);
     closeTaglineModal();
     renderAll();
-    showToast(`${friend.name}'s note saved!`);
+    showToast(`${friend.name}'s profile saved!`);
+    if (window.PassSound) window.PassSound.play('add');
   }
 
   async function handleFetchLinkTitle() {

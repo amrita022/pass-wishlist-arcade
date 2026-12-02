@@ -321,6 +321,33 @@ function sanitizeText(value, maxLen) {
   return value.trim().slice(0, maxLen);
 }
 
+function isValidBirthday(value) {
+  const m = /^(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
+}
+
+// Allowed avatar options; keep in sync with AVATAR_OPTIONS in public/app.js
+const AVATAR_OPTIONS = {
+  skin: ['porcelain', 'peach', 'tan', 'brown', 'deep'],
+  hair: ['black', 'brown', 'auburn', 'blonde', 'pink'],
+  hairStyle: ['long', 'bob', 'bun', 'curly'],
+  top: ['cream', 'pink', 'black', 'green', 'blue'],
+  accessory: ['none', 'bow', 'glasses', 'headphones', 'star'],
+};
+
+function sanitizeAvatar(input) {
+  const out = {};
+  for (const [key, allowed] of Object.entries(AVATAR_OPTIONS)) {
+    out[key] = allowed.includes(input[key]) ? input[key] : allowed[0];
+  }
+  return out;
+}
+
 const VALID_ICONS = new Set([
   'heart',
   'lipgloss',
@@ -397,6 +424,19 @@ async function handleApi(req, res, pathname) {
 
       if (typeof body.tagline === 'string') {
         friend.tagline = sanitizeText(body.tagline, 120);
+      }
+      if (typeof body.birthday === 'string') {
+        const bday = body.birthday.trim();
+        if (bday === '') {
+          friend.birthday = '';
+        } else if (isValidBirthday(bday)) {
+          friend.birthday = bday;
+        } else {
+          return sendJson(res, 400, { error: 'Birthday must be MM-DD' });
+        }
+      }
+      if (body.avatar && typeof body.avatar === 'object') {
+        friend.avatar = sanitizeAvatar(body.avatar);
       }
       writeData(data);
       return sendJson(res, 200, friend);
