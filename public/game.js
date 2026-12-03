@@ -368,6 +368,65 @@
         <span class="games-tile-best">${g.best() || '▶ play'}</span>
       </button>`
     ).join('');
+    updateCarousel();
+  }
+
+  // ---- Carousel: arrows + page dots for the tile strip ----
+  const prevBtn = document.getElementById('gamesPrev');
+  const nextBtn = document.getElementById('gamesNext');
+  const dotsEl = document.getElementById('gamesDots');
+
+  function carouselPage() {
+    const tile = stripEl.querySelector('.games-tile');
+    if (!tile) return { step: stripEl.clientWidth, perView: 1, pages: 1 };
+    const gap = parseFloat(getComputedStyle(stripEl).columnGap) || 0;
+    const step = tile.offsetWidth + gap;
+    const perView = Math.max(1, Math.round((stripEl.clientWidth + gap) / step));
+    return { step: step * perView, perView, pages: Math.ceil(stripEl.children.length / perView) };
+  }
+
+  function updateCarousel() {
+    if (!stripEl || !dotsEl) return;
+    const { step, pages } = carouselPage();
+    const max = stripEl.scrollWidth - stripEl.clientWidth;
+    const atEnd = stripEl.scrollLeft >= max - 2;
+    const current = atEnd ? pages - 1 : Math.min(pages - 1, Math.round(stripEl.scrollLeft / step));
+    prevBtn.disabled = stripEl.scrollLeft <= 2;
+    nextBtn.disabled = atEnd;
+    dotsEl.classList.toggle('hidden', pages < 2);
+    if (dotsEl.children.length !== pages) {
+      dotsEl.innerHTML = Array.from(
+        { length: pages },
+        (_, i) => `<button type="button" class="games-strip-dot" data-page="${i}" aria-label="Games page ${i + 1}"></button>`
+      ).join('');
+    }
+    Array.from(dotsEl.children).forEach((d, i) => {
+      d.classList.toggle('active', i === current);
+      d.setAttribute('aria-current', i === current ? 'true' : 'false');
+    });
+  }
+
+  function scrollStrip(toLeft) {
+    stripEl.scrollTo({ left: Math.max(0, Math.min(toLeft, stripEl.scrollWidth - stripEl.clientWidth)) });
+  }
+
+  if (stripEl && prevBtn && nextBtn && dotsEl) {
+    prevBtn.addEventListener('click', () => {
+      sound('click');
+      scrollStrip(stripEl.scrollLeft - carouselPage().step);
+    });
+    nextBtn.addEventListener('click', () => {
+      sound('click');
+      scrollStrip(stripEl.scrollLeft + carouselPage().step);
+    });
+    dotsEl.addEventListener('click', (e) => {
+      const dot = e.target.closest('.games-strip-dot');
+      if (!dot) return;
+      sound('click');
+      scrollStrip(Number(dot.dataset.page) * carouselPage().step);
+    });
+    stripEl.addEventListener('scroll', () => requestAnimationFrame(updateCarousel), { passive: true });
+    window.addEventListener('resize', updateCarousel);
   }
 
   function open(gameId) {

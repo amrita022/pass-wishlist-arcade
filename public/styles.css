@@ -2917,17 +2917,97 @@ body.is-birthday .hero-card {
   color: var(--blush-pink);
 }
 
+/* One row of tiles, 5 at a time on desktop; scroll / arrows / dots for the rest */
 .games-strip {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
   gap: 12px;
+  position: relative;
+  z-index: 2;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 8px 0 12px; /* room for the hover lift and shadow */
+  scrollbar-width: none;
+}
+
+.games-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.games-strip-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.games-strip-arrow {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 3px solid var(--ink-cream);
+  border-radius: 8px;
+  background: var(--card-cream);
+  color: var(--crimson);
+  font-family: var(--font-arcade);
+  font-size: 0.7rem;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--crimson-deep);
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.games-strip-arrow:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.games-strip-arrow:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--crimson-deep);
+}
+
+.games-strip-arrow:focus-visible {
+  outline: 3px solid #ffd66b;
+  outline-offset: 2px;
+}
+
+.games-strip-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.games-strip-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
   position: relative;
   z-index: 2;
 }
 
+.games-strip-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 2px solid var(--ink-cream);
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.games-strip-dot.active {
+  background: #ffd66b;
+  border-color: #ffd66b;
+}
+
+.games-strip-dot:focus-visible {
+  outline: 2px solid #ffd66b;
+  outline-offset: 2px;
+}
+
 .games-tile {
-  flex: 0 1 calc((100% - 3 * 12px) / 4);
+  flex: 0 0 calc((100% - 4 * 12px) / 5);
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3043,7 +3123,7 @@ body.is-birthday .hero-card {
   }
 }
 
-/* Tablets: 3 + 2 tiles */
+/* Tablets: 3 tiles at a time */
 @media (max-width: 1024px) {
   .games-tile {
     flex-basis: calc((100% - 2 * 12px) / 3);
@@ -3060,22 +3140,15 @@ body.is-birthday .hero-card {
     font-size: 0.9rem;
   }
   .games-strip {
-    display: flex;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
     margin: 0 calc(var(--gutter) * -1);
     padding: 6px var(--gutter) 12px;
     scroll-padding-inline: var(--gutter); /* snap tiles in line with the page, not the screen edge */
-    scrollbar-width: none;
-  }
-  .games-strip::-webkit-scrollbar {
-    display: none;
   }
   .games-tile {
     flex: 0 0 42%;
-    scroll-snap-align: start;
+  }
+  .games-strip-arrow {
+    display: none; /* swipe instead */
   }
 }
 

@@ -184,9 +184,14 @@
     <section class="arcade-card games-card" aria-labelledby="gamesStripTitle">
       <div class="games-strip-head">
         <h2 class="games-strip-title" id="gamesStripTitle"><svg class="games-strip-joy" viewBox="0 0 12 12" width="30" height="30" shape-rendering="crispEdges" aria-hidden="true"><rect x="4" y="0" width="4" height="4" fill="#ff8f9c"/><rect x="5" y="1" width="1" height="1" fill="#fff8ee"/><rect x="5" y="4" width="2" height="3" fill="#2a1112"/><rect x="1" y="7" width="10" height="4" fill="#fff8ee"/><rect x="2" y="8" width="2" height="1" fill="#ffd66b"/><rect x="1" y="11" width="10" height="1" fill="#2a1112"/></svg> MINI ARCADE</h2>
-        <p class="games-strip-sub">bored of wishing? play a game ♥</p>
+        <div class="games-strip-nav">
+          <p class="games-strip-sub">bored of wishing? play a game ♥</p>
+          <button type="button" class="games-strip-arrow" id="gamesPrev" aria-label="Previous games" aria-controls="gamesStrip">◀</button>
+          <button type="button" class="games-strip-arrow" id="gamesNext" aria-label="More games" aria-controls="gamesStrip">▶</button>
+        </div>
       </div>
       <div id="gamesStrip" class="games-strip"></div>
+      <div id="gamesDots" class="games-strip-dots" role="group" aria-label="Game pages"></div>
       <div class="dither-bottom thin" aria-hidden="true"></div>
     </section>
 
