@@ -1,10 +1,11 @@
-// Mini Arcade: a games menu plus six tiny pixel games in #gameModal.
+// Mini Arcade: a games menu plus seven tiny pixel games in #gameModal.
 // Best scores are kept in localStorage.
 //  - GIFT CATCH: catch falling gifts and hearts, dodge the coal (canvas).
 //  - MEMORY MATCH: flip cards to find 8 pixel pairs in as few moves as you can (DOM).
 //  - BOX POP: tap the cats popping out of gift boxes before time runs out (DOM).
 //  - HEART BEATS: repeat a growing sequence of lit-up, musical pads (DOM).
 //  - CAKE STACK: drop sliding cake layers onto the stack; overhang gets trimmed (canvas).
+//  - PARTY PANIC: top-down levels; fetch party stuff for the birthday bestie, dodge clouds + coal (canvas).
 //  - BESTIE RUN: pick a friend's avatar and run; jump coal, grab gifts, high-five the others (canvas).
 (() => {
   const BEST_KEY = 'pass_game_best';
@@ -32,6 +33,7 @@
   const PAL = {
     r: '#c9272d', R: '#8e161b', p: '#ff8f9c', P: '#ffb3be', c: '#fff8ee', y: '#ffd66b',
     k: '#2a1112', g: '#4a3a3a', G: '#7a6a6a', b: '#b98b5e', B: '#7a5233', w: '#ffffff', v: '#3f8f4a',
+    q: '#9aa3b5', Q: '#6b7385', u: '#7fa7d9',
   };
   const SPRITES = {
     gift: ['..y..y..', '...yy...', 'rrryyrrr', 'rrryyrrr', 'RRRyyRRR', 'rrryyrrr', 'rrryyrrr', 'RRRyyRRR'],
@@ -61,6 +63,12 @@
   // Box Pop critters
   SPRITES.cat = ['c......c', 'cc....cc', 'cPc..cPc', 'cccccccc', 'ckcccckc', 'cccppccc', '.cccccc.'];
   SPRITES.goldcat = SPRITES.cat.map((r) => r.replace(/c/g, 'y'));
+
+  // Party Panic
+  SPRITES.balloon = ['.pppp.', 'pPpppp', 'pPpppp', 'pppppp', '.pppp.', '..pp..', '...k..', '..k...', '...k..'];
+  SPRITES.cloud = ['...qqqq...', '.qqqqqqqq.', 'qqqqqqqqqq', 'qkkqqqqkkq', 'qqkqqqqkqq', 'qqqqkkqqqq', '.QQQQQQQQ.'];
+  SPRITES.shoes = ['........', '.yy.....', '.yyy....', '.yyyyyy.', 'kkkkkkkk'];
+  SPRITES.clock = ['..uuuu..', '.ucckccu', 'ucckccu.', 'ucckkkcu', 'ucccccu.', '.ucccu..', '..uuu...'];
 
   const ITEMS = {
     gift: { points: 10, weight: 6 },
@@ -283,8 +291,10 @@
     beats: document.getElementById('beatsPane'),
     stack: document.getElementById('stackPane'),
     run: document.getElementById('runPane'),
+    party: document.getElementById('partyPane'),
   };
   const GAMES = [
+    { id: 'party', title: 'Party Panic', icon: 'balloon', blurb: 'save the birthday party, room by room', best: () => (party.best ? `best ${party.best}` : '') },
     {
       id: 'run',
       title: 'Bestie Run',
@@ -319,6 +329,7 @@
     if (currentGame === 'beats') beats.stop();
     if (currentGame === 'stack') stack.stop();
     if (currentGame === 'run') run.stop();
+    if (currentGame === 'party') party.stop();
   }
 
   function showMenu() {
@@ -342,6 +353,7 @@
     else if (name === 'beats') beats.ready();
     else if (name === 'stack') stack.start();
     else if (name === 'run') run.ready();
+    else if (name === 'party') party.ready();
   }
 
   // Tiles on the page itself, so the games are easy to spot
@@ -405,6 +417,17 @@
       e.preventDefault();
       return stack.drop();
     }
+    if (currentGame === 'party') {
+      if (e.target.closest && e.target.closest('#partyPickList')) return; // let the bestie buttons work
+      if (PARTY_KEYS[e.key]) {
+        e.preventDefault();
+        party.keys[PARTY_KEYS[e.key]] = true;
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        party.blast();
+      }
+      return;
+    }
     if (currentGame === 'run' && [' ', 'Enter', 'ArrowUp', 'w', 'W'].includes(e.key)) {
       if (e.target.closest && e.target.closest('#runPickList')) return; // let the bestie buttons work
       e.preventDefault();
@@ -418,6 +441,7 @@
     e.preventDefault();
   });
   document.addEventListener('keyup', (e) => {
+    if (PARTY_KEYS[e.key]) party.keys[PARTY_KEYS[e.key]] = false;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
     if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
   });
@@ -1068,6 +1092,20 @@
     return img;
   }
 
+  // "Pick your bestie" buttons, shared by the avatar games
+  function renderPicker(listEl, msgEl, selectedId, msg) {
+    const avatars = getAvatars();
+    msgEl.textContent = msg || (avatars.length ? 'pick your bestie!' : 'loading the besties…');
+    listEl.innerHTML = avatars
+      .map(
+        (a) => `<button type="button" class="run-pick-btn ${selectedId === a.id ? 'selected' : ''}" data-id="${escapeHtml(a.id)}">
+          ${a.svg}<span>${escapeHtml(a.name)}</span>
+        </button>`
+      )
+      .join('');
+    listEl.parentElement.classList.remove('hidden');
+  }
+
   const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
   const run = {
@@ -1104,16 +1142,7 @@
     },
 
     renderPick(msg) {
-      const avatars = getAvatars();
-      runMsg.textContent = msg || (avatars.length ? 'pick your bestie!' : 'loading the besties…');
-      runPickList.innerHTML = avatars
-        .map(
-          (a) => `<button type="button" class="run-pick-btn ${this.who && this.who.id === a.id ? 'selected' : ''}" data-id="${escapeHtml(a.id)}">
-            ${a.svg}<span>${escapeHtml(a.name)}</span>
-          </button>`
-        )
-        .join('');
-      runPick.classList.remove('hidden');
+      renderPicker(runPickList, runMsg, this.who && this.who.id, msg);
     },
 
     ready() {
@@ -1376,10 +1405,860 @@
     const btn = e.target.closest('.run-pick-btn');
     if (btn) run.begin(btn.dataset.id);
   });
+  // ======================= PARTY PANIC =======================
+  // Top-down party rescue starring everyone's avatars. Each level: collect the party
+  // stuff scattered around a room and bring it to the birthday bestie's cake before
+  // time runs out. Carry several at once for combo points (but you get slower), dodge
+  // grumpy rain clouds and bouncing coal, grab power-ups, blast confetti to stun the
+  // party poopers, and high-five the other friends so they fetch things for you.
+  const PARTY_BEST_KEY = 'pass_party_best';
+  const PARTY_WHO_KEY = 'pass_party_best_who';
+  const partyCanvas = document.getElementById('partyCanvas');
+  const pctx = partyCanvas.getContext('2d');
+  partyCanvas.width = W;
+  partyCanvas.height = H;
+  pctx.imageSmoothingEnabled = false;
+  const partyScoreEl = document.getElementById('partyScore');
+  const partyLivesEl = document.getElementById('partyLives');
+  const partyBestEl = document.getElementById('partyBest');
+  const partyPick = document.getElementById('partyPick');
+  const partyPickList = document.getElementById('partyPickList');
+  const partyMsg = document.getElementById('partyMsg');
+  const partyBlastBtn = document.getElementById('partyBlast');
+
+  const TOP = 14; // status band at the top of the canvas
+  const CAKE = { x: 66, y: 96, w: 28, h: 16 }; // the birthday table, middle of every room
+  const CAKE_CX = CAKE.x + CAKE.w / 2;
+  const PARTY_STUFF = ['gift', 'cherry', 'flower', 'crown', 'mushroom', 'balloon'];
+  const MAX_CARRY = 3;
+  const MAX_LIVES = 5;
+  const BLAST_COOLDOWN = 7;
+  const BLAST_RADIUS = 40;
+  const CONFETTI = ['#ff8f9c', '#ffd66b', '#7fa7d9', '#c9272d', '#fff8ee', '#3f8f4a'];
+  const PARTY_KEYS = {
+    ArrowUp: 'up', w: 'up', W: 'up',
+    ArrowDown: 'down', s: 'down', S: 'down',
+    ArrowLeft: 'left', a: 'left', A: 'left',
+    ArrowRight: 'right', d: 'right', D: 'right',
+  };
+
+  const FURNITURE = {
+    sofa: { body: '#c9272d', top: '#ff8f9c', edge: '#8e161b' },
+    table: { body: '#b98b5e', top: '#d9ad7c', edge: '#7a5233' },
+    hedge: { body: '#3f8f4a', top: '#6dbb6f', edge: '#2a5e30' },
+    counter: { body: '#fff8ee', top: '#ffffff', edge: '#b7aba1' },
+  };
+  const ROOMS = [
+    {
+      name: 'LIVING ROOM', floor: '#faf2e6', line: '#ebd6c2',
+      walls: [
+        { k: 'sofa', x: 8, y: 26, w: 40, h: 12 }, { k: 'sofa', x: 112, y: 26, w: 40, h: 12 },
+        { k: 'table', x: 14, y: 110, w: 22, h: 14 }, { k: 'table', x: 124, y: 110, w: 22, h: 14 },
+        { k: 'plant', x: 6, y: 168, w: 10, h: 12 }, { k: 'plant', x: 144, y: 168, w: 10, h: 12 },
+        { k: 'plant', x: 75, y: 40, w: 10, h: 12 },
+      ],
+    },
+    {
+      name: 'GARDEN', floor: '#e3efd2', line: '#cfe0b8',
+      walls: [
+        { k: 'hedge', x: 0, y: 60, w: 40, h: 8 }, { k: 'hedge', x: 120, y: 60, w: 40, h: 8 },
+        { k: 'hedge', x: 0, y: 146, w: 36, h: 8 }, { k: 'hedge', x: 124, y: 146, w: 36, h: 8 },
+        { k: 'plant', x: 40, y: 28, w: 10, h: 12 }, { k: 'plant', x: 110, y: 28, w: 10, h: 12 },
+        { k: 'plant', x: 30, y: 176, w: 10, h: 12 }, { k: 'plant', x: 120, y: 176, w: 10, h: 12 },
+      ],
+    },
+    {
+      name: 'KITCHEN', floor: '#f6e7d8', line: '#e6cdb6', checker: true,
+      walls: [
+        { k: 'counter', x: 0, y: 14, w: 60, h: 12 }, { k: 'counter', x: 100, y: 14, w: 60, h: 12 },
+        { k: 'counter', x: 0, y: 70, w: 12, h: 50 }, { k: 'counter', x: 148, y: 70, w: 12, h: 50 },
+        { k: 'table', x: 30, y: 150, w: 24, h: 14 }, { k: 'table', x: 106, y: 150, w: 24, h: 14 },
+      ],
+    },
+    {
+      name: 'PARTY HALL', floor: '#fbe3e6', line: '#f3cdd2',
+      walls: [
+        { k: 'sofa', x: 30, y: 44, w: 12, h: 36 }, { k: 'sofa', x: 118, y: 44, w: 12, h: 36 },
+        { k: 'table', x: 28, y: 132, w: 30, h: 10 }, { k: 'table', x: 102, y: 132, w: 30, h: 10 },
+        { k: 'plant', x: 75, y: 30, w: 10, h: 12 }, { k: 'plant', x: 8, y: 178, w: 10, h: 12 },
+        { k: 'plant', x: 142, y: 178, w: 10, h: 12 },
+      ],
+    },
+  ];
+
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  // A bestie on a canvas: (fx, fy) is the middle of their feet
+  function drawBestie(c, a, fx, fy, t, moving, partyHat = false) {
+    const x = Math.round(fx - 8);
+    const y = Math.round(fy - 18);
+    c.fillStyle = 'rgba(42, 17, 18, 0.16)';
+    c.fillRect(x + 3, Math.round(fy) - 1, 10, 2);
+    const img = avatarImg(a);
+    if (img.complete && img.naturalWidth) c.drawImage(img, x, y - (a.partyHat ? 3 : 0));
+    else {
+      c.fillStyle = '#ffb3be';
+      c.fillRect(x + 4, y + 4, 8, 12);
+    }
+    if (partyHat && !a.partyHat) {
+      const hat = [[7, -3, 2, '#ffe08a'], [7, -2, 2, '#ff5866'], [6, -1, 4, '#7fa7d9'], [6, 0, 4, '#ff5866'], [5, 1, 6, '#ffe08a']];
+      for (const [hx, hy, hw, col] of hat) {
+        c.fillStyle = col;
+        c.fillRect(x + hx, y + hy, hw, 1);
+      }
+    }
+    c.fillStyle = '#2a1112';
+    const f = moving ? Math.floor(t * 10) % 2 : 0;
+    c.fillRect(x + 5, y + 16, 2, f ? 1 : 2);
+    c.fillRect(x + 9, y + 16, 2, f ? 2 : 1);
+  }
+
+  function drawFurniture(c, f) {
+    c.fillStyle = 'rgba(42, 17, 18, 0.12)';
+    c.fillRect(f.x + 2, f.y + f.h, f.w - 2, 2);
+    if (f.k === 'plant') {
+      c.fillStyle = '#b98b5e';
+      c.fillRect(f.x + 2, f.y + f.h - 5, f.w - 4, 5);
+      c.fillStyle = '#7a5233';
+      c.fillRect(f.x + 2, f.y + f.h - 5, f.w - 4, 1);
+      c.fillStyle = '#3f8f4a';
+      c.fillRect(f.x, f.y, f.w, f.h - 5);
+      c.fillStyle = '#6dbb6f';
+      c.fillRect(f.x + 2, f.y + 1, 3, 3);
+      c.fillRect(f.x + f.w - 4, f.y + 3, 2, 2);
+      return;
+    }
+    const s = FURNITURE[f.k];
+    c.fillStyle = s.edge;
+    c.fillRect(f.x, f.y, f.w, f.h);
+    c.fillStyle = s.body;
+    c.fillRect(f.x, f.y, f.w, f.h - 3);
+    c.fillStyle = s.top;
+    c.fillRect(f.x + 1, f.y + 1, f.w - 2, 2);
+  }
+
+  const party = {
+    best: Number(localStorage.getItem(PARTY_BEST_KEY)) || 0,
+    bestWho: localStorage.getItem(PARTY_WHO_KEY) || '',
+    state: 'pick', // pick | intro | playing | clear | over
+    who: null,
+    raf: 0,
+    last: 0,
+    keys: { up: false, down: false, left: false, right: false },
+    pointer: null,
+
+    blank() {
+      Object.assign(this, {
+        room: ROOMS[0], walls: ROOMS[0].walls, level: 0, score: 0, lives: 3, t: 0, stateT: 0,
+        player: { x: 80, y: 190, moving: false }, carry: [], trail: [], items: [], guests: [],
+        enemies: [], powerups: [], particles: [], pops: [], rings: [], birthday: null,
+        time: 1, timeMax: 1, required: 0, delivered: 0, inv: 0, star: 0, shoes: 0,
+        blastCd: 0, powerTimer: 8, shake: 0, hop: 0, fullPop: 0, bonus: 0,
+      });
+    },
+
+    hud() {
+      partyScoreEl.textContent = String(this.score).padStart(5, '0');
+      partyBestEl.textContent = String(this.best).padStart(5, '0');
+      const hearts = '♥'.repeat(Math.max(0, this.lives)) + '♡'.repeat(Math.max(0, 3 - this.lives));
+      if (partyLivesEl.textContent !== hearts) partyLivesEl.textContent = hearts;
+      const ready = this.state === 'playing' && this.blastCd <= 0;
+      const label = ready || this.state !== 'playing' ? '✨ CONFETTI BLAST' : `✨ BLAST IN ${Math.ceil(this.blastCd)}`;
+      if (partyBlastBtn.textContent !== label) partyBlastBtn.textContent = label;
+      partyBlastBtn.disabled = !ready;
+    },
+
+    collides(box) {
+      return overlap(box, CAKE) || this.walls.some((w) => overlap(box, w));
+    },
+
+    // A random open spot (top-left of an 8px thing) away from furniture, the cake and you
+    freeSpot(avoidPlayer = true) {
+      for (let i = 0; i < 300; i++) {
+        const x = 6 + Math.random() * (W - 20);
+        const y = TOP + 8 + Math.random() * (H - TOP - 20);
+        if (this.walls.some((w) => overlap({ x: x - 3, y: y - 3, w: 14, h: 14 }, w))) continue;
+        if (overlap({ x, y, w: 8, h: 8 }, { x: CAKE.x - 10, y: CAKE.y - 26, w: CAKE.w + 20, h: CAKE.h + 36 })) continue;
+        if (avoidPlayer && dist(x + 4, y + 4, this.player.x, this.player.y - 8) < 34) continue;
+        if (this.items.some((it) => Math.abs(it.x - x) < 11 && Math.abs(it.y - y) < 11)) continue;
+        return { x, y };
+      }
+      return { x: 20, y: TOP + 40 };
+    },
+
+    renderPick(msg) {
+      renderPicker(partyPickList, partyMsg, this.who && this.who.id, msg);
+    },
+
+    ready() {
+      this.stop();
+      this.blank();
+      this.state = 'pick';
+      this.hud();
+      this.renderPick();
+      this.loop();
+    },
+
+    loop() {
+      cancelAnimationFrame(this.raf);
+      this.last = performance.now();
+      const step = (now) => {
+        const dt = Math.min(0.05, (now - this.last) / 1000 || 0);
+        this.last = now;
+        this.update(dt);
+        this.draw();
+        this.raf = requestAnimationFrame(step);
+      };
+      this.raf = requestAnimationFrame(step);
+    },
+
+    stop() {
+      cancelAnimationFrame(this.raf);
+      this.pointer = null;
+      for (const k of Object.keys(this.keys)) this.keys[k] = false;
+    },
+
+    newGame(id) {
+      const a = getAvatars().find((x) => x.id === id);
+      if (!a) return;
+      this.who = a;
+      avatarImg(a);
+      this.blank();
+      partyPick.classList.add('hidden');
+      sound('select');
+      this.nextLevel();
+      this.loop();
+    },
+
+    nextLevel() {
+      this.level += 1;
+      const lv = this.level;
+      this.room = ROOMS[(lv - 1) % ROOMS.length];
+      this.walls = this.room.walls;
+      this.player = { x: 80, y: 190, moving: false };
+      this.carry = [];
+      this.trail = [];
+      this.items = [];
+      this.powerups = [];
+      this.rings = [];
+      const friends = getAvatars().filter((a) => a.id !== this.who.id);
+      friends.forEach(avatarImg);
+      this.birthday = friends.length ? friends[(lv - 1) % friends.length] : null;
+      this.required = Math.min(14, 4 + lv * 2);
+      this.delivered = 0;
+      for (let i = 0; i < this.required; i++) {
+        this.items.push({ kind: pick(PARTY_STUFF), ...this.freeSpot(), phase: Math.random() * 6 });
+      }
+      this.guests = friends
+        .filter((a) => a !== this.birthday)
+        .map((pal) => {
+          const s = this.freeSpot();
+          return { pal, x: s.x + 4, y: s.y + 8, state: 'wander', tx: s.x, ty: s.y, cd: 0, carry: null, target: null };
+        });
+      this.enemies = [];
+      const clouds = Math.min(4, 1 + Math.floor((lv - 1) / 2));
+      const coals = Math.min(4, Math.floor(lv / 2));
+      for (let i = 0; i < clouds; i++) this.enemies.push(this.makeCloud(i));
+      for (let i = 0; i < coals; i++) this.enemies.push(this.makeCoal());
+      this.timeMax = this.time = Math.round(30 + this.required * 3);
+      this.blastCd = 0;
+      this.inv = 0;
+      this.star = 0;
+      this.shoes = 0;
+      this.powerTimer = 7;
+      this.state = 'intro';
+      this.stateT = 1.8;
+      this.hud();
+    },
+
+    makeCloud(i = Math.floor(Math.random() * 4)) {
+      const corners = [[14, TOP + 12], [W - 14, TOP + 12], [14, H - 16], [W - 14, H - 16]];
+      const [x, y] = corners[i % 4];
+      return { kind: 'cloud', x, y, stun: 1, dead: false, phase: Math.random() * 6 };
+    },
+
+    makeCoal() {
+      const s = this.freeSpot();
+      const sp = 36 + this.level * 3;
+      return { kind: 'coal', x: s.x + 4, y: s.y + 4, vx: (Math.random() < 0.5 ? -1 : 1) * sp, vy: (Math.random() < 0.5 ? -1 : 1) * sp * 0.8, stun: 0.8, dead: false };
+    },
+
+    pop(text, x, y, color = '#8e161b', t = 0.8) {
+      this.pops.push({ text, x, y, color, t });
+    },
+
+    confetti(x, y, n, spread = 60) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = spread * (0.3 + Math.random() * 0.7);
+        this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: 0.6 + Math.random() * 0.5, color: pick(CONFETTI) });
+      }
+    },
+
+    blast() {
+      if (this.state === 'over' && this.who) return this.newGame(this.who.id);
+      if (this.state !== 'playing' || this.blastCd > 0) return;
+      this.blastCd = BLAST_COOLDOWN;
+      const px = this.player.x;
+      const py = this.player.y - 8;
+      this.rings.push({ x: px, y: py, r: 4, t: 0.35 });
+      this.confetti(px, py, 24, 90);
+      let hit = 0;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const d = dist(e.x, e.y, px, py);
+        if (d > BLAST_RADIUS) continue;
+        hit += 1;
+        e.stun = 3;
+        // knock them back a little
+        const k = (BLAST_RADIUS - d) / Math.max(d, 1);
+        e.x = Math.max(8, Math.min(W - 8, e.x + (e.x - px) * k * 0.5));
+        e.y = Math.max(TOP + 8, Math.min(H - 8, e.y + (e.y - py) * k * 0.5));
+        if (e.kind === 'coal' && this.collides({ x: e.x - 5, y: e.y - 5, w: 10, h: 10 })) {
+          const s = this.freeSpot();
+          e.x = s.x + 4;
+          e.y = s.y + 4;
+        }
+      }
+      if (hit) this.pop(hit > 1 ? `STUNNED x${hit}!` : 'STUNNED!', px, py - 14, '#c9272d');
+      sound('select');
+      this.hud();
+    },
+
+    hurt(reason) {
+      this.lives -= 1;
+      this.inv = 2;
+      this.shake = 0.3;
+      sound('delete');
+      this.pop(reason, this.player.x, this.player.y - 22, '#2a1112');
+      // drop everything you were carrying nearby
+      for (const kind of this.carry) {
+        let spot = null;
+        for (let i = 0; i < 25 && !spot; i++) {
+          const x = this.player.x - 4 + (Math.random() - 0.5) * 44;
+          const y = this.player.y - 8 + (Math.random() - 0.5) * 44;
+          const box = { x: x - 2, y: y - 2, w: 12, h: 12 };
+          if (x > 4 && x < W - 12 && y > TOP + 4 && y < H - 10 && !this.collides(box)) spot = { x, y };
+        }
+        this.items.push({ kind, ...(spot || this.freeSpot(false)), phase: Math.random() * 6 });
+      }
+      this.carry = [];
+      this.trail = [];
+      if (this.lives <= 0) this.gameOver();
+    },
+
+    deliver(n, byGuest) {
+      const mult = 1 + (this.level - 1) * 0.25;
+      const pts = Math.round((byGuest ? 10 : (10 * n * (n + 1)) / 2) * mult);
+      this.score += pts;
+      this.delivered += n;
+      this.hop = 0.5;
+      this.confetti(CAKE_CX, CAKE.y, 8 + n * 6);
+      if (byGuest) this.pop(`+${pts}`, CAKE_CX, CAKE.y - 22, '#3f8f4a');
+      else {
+        this.pop(n > 1 ? `x${n} COMBO +${pts}` : `+${pts}`, CAKE_CX, CAKE.y - 22, n > 1 ? '#c9272d' : '#8e161b', 1);
+        sound(n >= 2 ? 'claim' : 'add');
+      }
+      if (this.delivered >= this.required) {
+        this.state = 'clear';
+        this.stateT = 2.6;
+        this.bonus = Math.ceil(this.time) * 2 * this.level;
+        this.score += this.bonus;
+        this.pops = [];
+        setTimeout(() => sound('birthday'), 150);
+      }
+    },
+
+    gameOver() {
+      this.state = 'over';
+      this.stateT = 0;
+      const newBest = this.score > this.best;
+      if (newBest) {
+        this.best = this.score;
+        this.bestWho = this.who.name;
+        localStorage.setItem(PARTY_BEST_KEY, String(this.best));
+        localStorage.setItem(PARTY_WHO_KEY, this.bestWho);
+      }
+      this.hud();
+      setTimeout(() => sound(newBest && this.score > 0 ? 'birthday' : 'toggle'), 300);
+      setTimeout(() => {
+        if (this.state !== 'over') return;
+        const how = `${this.who.name} reached level ${this.level} with ${this.score} points`;
+        this.renderPick(newBest && this.score > 0 ? `NEW BEST! ${how} ♥ play again?` : `PARTY OVER! ${how} · play again?`);
+      }, 900);
+    },
+
+    update(dt) {
+      this.t += dt;
+      for (const p of this.particles) {
+        p.t -= dt;
+        p.vy += 120 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.96;
+      }
+      this.particles = this.particles.filter((p) => p.t > 0);
+      for (const p of this.pops) {
+        p.t -= dt;
+        p.y -= 14 * dt;
+      }
+      this.pops = this.pops.filter((p) => p.t > 0);
+      for (const r of this.rings) {
+        r.t -= dt;
+        r.r += (BLAST_RADIUS / 0.35) * dt;
+      }
+      this.rings = this.rings.filter((r) => r.t > 0);
+      this.shake = Math.max(0, this.shake - dt);
+      this.hop = Math.max(0, this.hop - dt);
+
+      if (this.state === 'intro') {
+        this.stateT -= dt;
+        if (this.stateT <= 0) this.state = 'playing';
+        return this.hud();
+      }
+      if (this.state === 'clear') {
+        this.stateT -= dt;
+        if (Math.random() < 0.5) this.confetti(Math.random() * W, TOP + 4, 2, 30);
+        if (this.stateT <= 0) this.nextLevel();
+        return this.hud();
+      }
+      if (this.state !== 'playing') return;
+
+      // ---- timers ----
+      this.time -= dt;
+      this.inv = Math.max(0, this.inv - dt);
+      this.star = Math.max(0, this.star - dt);
+      this.shoes = Math.max(0, this.shoes - dt);
+      this.blastCd = Math.max(0, this.blastCd - dt);
+      this.fullPop = Math.max(0, this.fullPop - dt);
+      if (this.time <= 0) {
+        this.time = 20;
+        this.timeMax = Math.max(this.timeMax, 20);
+        this.hurt('TIME!');
+        if (this.state !== 'playing') return;
+      }
+
+      // ---- you ----
+      const p = this.player;
+      let dx = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      let dy = (this.keys.down ? 1 : 0) - (this.keys.up ? 1 : 0);
+      if (!dx && !dy && this.pointer) {
+        const ox = this.pointer.x - p.x;
+        const oy = this.pointer.y - (p.y - 8);
+        if (Math.hypot(ox, oy) > 5) {
+          dx = ox;
+          dy = oy;
+        }
+      }
+      const len = Math.hypot(dx, dy);
+      p.moving = len > 0;
+      if (len) {
+        // carrying more slows you down: that's the trade-off for combos
+        const speed = 64 * (this.shoes > 0 ? 1.5 : 1) * (1 - 0.09 * this.carry.length);
+        const mx = (dx / len) * speed * dt;
+        const my = (dy / len) * speed * dt;
+        p.x = Math.max(6, Math.min(W - 6, p.x + mx));
+        if (this.collides({ x: p.x - 5, y: p.y - 5, w: 10, h: 5 })) p.x -= mx;
+        p.y = Math.max(TOP + 18, Math.min(H - 1, p.y + my));
+        if (this.collides({ x: p.x - 5, y: p.y - 5, w: 10, h: 5 })) p.y -= my;
+        p.x = Math.max(6, Math.min(W - 6, p.x));
+        const lastT = this.trail[this.trail.length - 1];
+        if (!lastT || dist(lastT.x, lastT.y, p.x, p.y) > 1.5) {
+          this.trail.push({ x: p.x, y: p.y });
+          if (this.trail.length > 40) this.trail.shift();
+        }
+      }
+      const bx = p.x;
+      const by = p.y - 8;
+
+      // ---- pick things up ----
+      for (const it of this.items) {
+        if (dist(it.x + 4, it.y + 4, bx, by) > 11) continue;
+        if (this.carry.length >= MAX_CARRY) {
+          if (!this.fullPop) this.pop('HANDS FULL!', bx, by - 14, '#7a5233');
+          this.fullPop = 1.2;
+          break;
+        }
+        it.taken = true;
+        this.carry.push(it.kind);
+        sound('click');
+      }
+      this.items = this.items.filter((it) => !it.taken);
+
+      // ---- bring them to the cake ----
+      if (this.carry.length && overlap({ x: p.x - 13, y: p.y - 13, w: 26, h: 18 }, CAKE)) {
+        const n = this.carry.length;
+        this.carry = [];
+        this.trail = [];
+        this.deliver(n, false);
+        if (this.state !== 'playing') return this.hud();
+      }
+
+      // ---- power-ups ----
+      this.powerTimer -= dt;
+      if (this.powerTimer <= 0 && !this.powerups.length) {
+        const kinds = ['star', 'shoes', 'clock'];
+        if (this.lives < MAX_LIVES) kinds.push('heart');
+        this.powerups.push({ kind: pick(kinds), ...this.freeSpot(), life: 9 });
+        this.powerTimer = 9 + Math.random() * 6;
+      }
+      for (const pu of this.powerups) {
+        pu.life -= dt;
+        if (dist(pu.x + 4, pu.y + 4, bx, by) > 11) continue;
+        pu.life = 0;
+        sound('claim');
+        if (pu.kind === 'star') {
+          this.star = 6;
+          this.pop('SUPERSTAR!', bx, by - 14, '#c9272d');
+        } else if (pu.kind === 'shoes') {
+          this.shoes = 7;
+          this.pop('ZOOM!', bx, by - 14, '#7a5233');
+        } else if (pu.kind === 'clock') {
+          this.time += 10;
+          this.timeMax = Math.max(this.timeMax, this.time);
+          this.pop('+10 SEC', bx, by - 14, '#4f78b0');
+        } else {
+          this.lives = Math.min(MAX_LIVES, this.lives + 1);
+          this.pop('+1 LIFE', bx, by - 14, '#c9272d');
+        }
+      }
+      this.powerups = this.powerups.filter((pu) => pu.life > 0);
+
+      // ---- party poopers ----
+      for (const e of this.enemies) {
+        if (e.dead) {
+          e.respawn -= dt;
+          if (e.respawn <= 0) Object.assign(e, e.kind === 'cloud' ? this.makeCloud() : this.makeCoal());
+          continue;
+        }
+        e.stun = Math.max(0, e.stun - dt);
+        if (e.stun <= 0) {
+          if (e.kind === 'cloud') {
+            const sp = Math.min(46, 22 + this.level * 2.5) * (this.star > 0 ? -0.6 : 1); // they flee a superstar
+            const ox = bx - e.x;
+            const oy = by - e.y;
+            const d = Math.hypot(ox, oy) || 1;
+            e.x = Math.max(8, Math.min(W - 8, e.x + (ox / d) * sp * dt + Math.sin(this.t * 2 + e.phase) * 6 * dt));
+            e.y = Math.max(TOP + 8, Math.min(H - 6, e.y + (oy / d) * sp * dt));
+          } else {
+            e.x += e.vx * dt;
+            if (e.x < 6 || e.x > W - 6 || this.collides({ x: e.x - 5, y: e.y - 5, w: 10, h: 10 })) {
+              e.x -= e.vx * dt;
+              e.vx *= -1;
+            }
+            e.y += e.vy * dt;
+            if (e.y < TOP + 6 || e.y > H - 6 || this.collides({ x: e.x - 5, y: e.y - 5, w: 10, h: 10 })) {
+              e.y -= e.vy * dt;
+              e.vy *= -1;
+            }
+          }
+        }
+        if (dist(e.x, e.y, bx, by) > 9) continue;
+        if (this.star > 0) {
+          e.dead = true;
+          e.respawn = 6;
+          this.score += 15;
+          this.confetti(e.x, e.y, 14, 70);
+          this.pop('POOF! +15', e.x, e.y - 8, '#c9272d');
+          sound('claim');
+        } else if (e.stun <= 0 && this.inv <= 0) {
+          this.hurt(e.kind === 'cloud' ? 'SOAKED!' : 'OUCH!');
+          if (this.state !== 'playing') return;
+        }
+      }
+
+      // ---- friends: high-five them and they fetch something for you ----
+      for (const g of this.guests) {
+        g.cd = Math.max(0, g.cd - dt);
+        let tx = g.tx;
+        let ty = g.ty;
+        let sp = 18;
+        if (g.state === 'fetch') {
+          if (!this.items.includes(g.target)) {
+            g.target = this.items.find((it) => !it.reserved) || null;
+            if (g.target) g.target.reserved = g;
+            else g.state = 'wander';
+          }
+          if (g.target) {
+            tx = g.target.x + 4;
+            ty = g.target.y + 8;
+            sp = 44;
+            if (dist(g.x, g.y, tx, ty) < 4) {
+              g.target.taken = true;
+              g.carry = g.target.kind;
+              g.target = null;
+              g.state = 'return';
+              this.items = this.items.filter((it) => !it.taken);
+            }
+          }
+        }
+        if (g.state === 'return') {
+          tx = CAKE_CX + (g.x < CAKE_CX ? -20 : 20);
+          ty = CAKE.y + CAKE.h + 4;
+          sp = 44;
+          if (dist(g.x, g.y, tx, ty) < 5) {
+            g.carry = null;
+            g.state = 'wander';
+            g.cd = 9;
+            this.deliver(1, true);
+            if (this.state !== 'playing') return this.hud();
+          }
+        }
+        if (g.state === 'wander' && dist(g.x, g.y, tx, ty) < 3) {
+          const s = this.freeSpot(false);
+          g.tx = tx = s.x + 4;
+          g.ty = ty = s.y + 8;
+        }
+        const ox = tx - g.x;
+        const oy = ty - g.y;
+        const d = Math.hypot(ox, oy);
+        g.moving = d > 1;
+        if (d > 1) {
+          g.x += (ox / d) * Math.min(d, sp * dt);
+          g.y += (oy / d) * Math.min(d, sp * dt);
+        }
+        if (g.state === 'wander' && g.cd <= 0 && dist(g.x, g.y - 8, bx, by) < 13) {
+          // go for the closest thing nobody else is fetching
+          let bestD = Infinity;
+          g.target = null;
+          for (const it of this.items) {
+            const dd = dist(it.x, it.y, g.x, g.y);
+            if (!it.reserved && dd < bestD) {
+              bestD = dd;
+              g.target = it;
+            }
+          }
+          if (g.target) {
+            g.target.reserved = g;
+            g.state = 'fetch';
+            this.score += 5;
+            sound('claim');
+            this.pop(`HI5 ${g.pal.name.toUpperCase()}!`, g.x, g.y - 24, '#3f8f4a', 1);
+          }
+        }
+      }
+      this.hud();
+    },
+
+    draw() {
+      const c = pctx;
+      c.save();
+      if (this.shake > 0) c.translate(Math.round((Math.random() - 0.5) * 4), 0);
+      const room = this.room;
+
+      // floor
+      c.fillStyle = room.floor;
+      c.fillRect(-4, 0, W + 8, H);
+      c.fillStyle = room.line;
+      if (room.checker) {
+        for (let y = TOP; y < H; y += 16) for (let x = ((y - TOP) / 16) % 2 ? 16 : 0; x < W; x += 32) c.fillRect(x, y, 16, 16);
+      } else {
+        for (let x = 0; x < W; x += 16) c.fillRect(x, TOP, 1, H);
+        for (let y = TOP; y < H; y += 16) c.fillRect(0, y, W, 1);
+      }
+      // party rug under the cake
+      c.fillStyle = '#ffb3be';
+      c.fillRect(CAKE.x - 8, CAKE.y - 6, CAKE.w + 16, CAKE.h + 18);
+      c.fillStyle = '#ff8f9c';
+      for (let x = CAKE.x - 8; x < CAKE.x + CAKE.w + 8; x += 4) {
+        c.fillRect(x, CAKE.y - 6, 2, 2);
+        c.fillRect(x + 2, CAKE.y + CAKE.h + 10, 2, 2);
+      }
+
+      for (const f of this.walls) drawFurniture(c, f);
+
+      // the birthday bestie, standing behind their cake
+      if (this.birthday) {
+        const jump = this.hop > 0 ? Math.sin((this.hop / 0.5) * Math.PI) * 5 : 0;
+        drawBestie(c, this.birthday, CAKE_CX, CAKE.y + 4 - jump, this.t, false, true);
+      }
+      drawFurniture(c, { k: 'table', ...CAKE });
+      drawSpriteOn(c, 'cake', CAKE_CX - 6, CAKE.y - 5, 1.5);
+      if (Math.floor(this.t * 6) % 2) {
+        c.fillStyle = '#ffd66b';
+        c.fillRect(CAKE_CX - 3, CAKE.y - 7, 1, 1);
+        c.fillRect(CAKE_CX + 2, CAKE.y - 7, 1, 1);
+      }
+
+      // party stuff on the floor
+      for (const it of this.items) {
+        const bob = Math.round(Math.sin(this.t * 4 + it.phase));
+        c.fillStyle = 'rgba(42, 17, 18, 0.12)';
+        c.fillRect(Math.round(it.x) + 1, Math.round(it.y) + 9, 6, 1);
+        drawSpriteOn(c, it.kind, it.x, it.y + bob);
+      }
+      for (const pu of this.powerups) {
+        if (pu.life < 2.5 && Math.floor(this.t * 8) % 2) continue;
+        const glow = Math.floor(this.t * 4) % 2;
+        c.fillStyle = glow ? 'rgba(255, 214, 107, 0.55)' : 'rgba(255, 214, 107, 0.3)';
+        c.fillRect(Math.round(pu.x) - 2, Math.round(pu.y) - 2, 12, 12);
+        drawSpriteOn(c, pu.kind, pu.x, pu.y);
+      }
+
+      // people, back to front
+      const people = [...this.guests.map((g) => ({ y: g.y, g }))];
+      if (this.who && this.state !== 'pick') people.push({ y: this.player.y, me: true });
+      people.sort((a, b) => a.y - b.y);
+      for (const ent of people) {
+        if (ent.me) {
+          const p = this.player;
+          // what you're carrying trails behind you
+          this.carry.forEach((kind, i) => {
+            const tp = this.trail[Math.max(0, this.trail.length - 1 - (i + 1) * 7)] || p;
+            drawSpriteOn(c, kind, tp.x - 4, tp.y - 14 + Math.round(Math.sin(this.t * 8 + i)));
+          });
+          if (this.inv > 0 && Math.floor(this.t * 12) % 2) continue;
+          if (this.star > 0) {
+            c.fillStyle = CONFETTI[Math.floor(this.t * 12) % CONFETTI.length];
+            c.fillRect(Math.round(p.x) - 10, Math.round(p.y) - 20, 2, 2);
+            c.fillRect(Math.round(p.x) + 8, Math.round(p.y) - 14, 2, 2);
+            c.fillRect(Math.round(p.x) - 9, Math.round(p.y) - 4, 2, 2);
+          }
+          drawBestie(c, this.who, p.x, p.y, this.t, p.moving);
+          if (this.shoes > 0 && p.moving) {
+            c.fillStyle = 'rgba(255, 214, 107, 0.8)';
+            c.fillRect(Math.round(p.x) - 11, Math.round(p.y) - 6, 3, 1);
+            c.fillRect(Math.round(p.x) - 12, Math.round(p.y) - 3, 4, 1);
+          }
+        } else {
+          const g = ent.g;
+          drawBestie(c, g.pal, g.x, g.y, this.t + 0.4, g.moving);
+          if (g.carry) drawSpriteOn(c, g.carry, g.x - 4, g.y - 28);
+          else if (g.state === 'wander' && g.cd <= 0 && this.state === 'playing') {
+            // little "high five me" hand
+            if (Math.floor(this.t * 2) % 2) {
+              c.fillStyle = '#ffd66b';
+              c.fillRect(Math.round(g.x) + 6, Math.round(g.y) - 24, 3, 3);
+              c.fillRect(Math.round(g.x) + 6, Math.round(g.y) - 21, 2, 1);
+            }
+          } else if (g.cd > 0) {
+            c.font = '4px "Press Start 2P", monospace';
+            c.textAlign = 'center';
+            c.fillStyle = '#7a6a6a';
+            c.fillText('z', Math.round(g.x) + 7, Math.round(g.y) - 20 - (Math.floor(this.t * 2) % 2));
+          }
+        }
+      }
+
+      // party poopers float over everything
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const stunned = e.stun > 0;
+        c.globalAlpha = stunned ? 0.55 : 1;
+        if (e.kind === 'cloud') {
+          const bob = Math.round(Math.sin(this.t * 3 + e.phase));
+          c.fillStyle = 'rgba(42, 17, 18, 0.12)';
+          c.fillRect(Math.round(e.x) - 4, Math.round(e.y) + 9, 8, 2);
+          drawSpriteOn(c, 'cloud', e.x - 5, e.y - 4 + bob);
+          if (!stunned) {
+            c.fillStyle = '#7fa7d9';
+            for (let i = 0; i < 3; i++) c.fillRect(Math.round(e.x) - 3 + i * 3, Math.round(e.y) + 4 + ((Math.floor(this.t * 20) + i * 3) % 5), 1, 2);
+          }
+        } else {
+          drawSpriteOn(c, 'coal', e.x - 6, e.y - 5, 1.5);
+        }
+        c.globalAlpha = 1;
+        if (stunned) {
+          const a = this.t * 6;
+          c.fillStyle = '#ffd66b';
+          c.fillRect(Math.round(e.x + Math.cos(a) * 6), Math.round(e.y - 8 + Math.sin(a) * 2), 2, 2);
+          c.fillRect(Math.round(e.x - Math.cos(a) * 6), Math.round(e.y - 8 - Math.sin(a) * 2), 2, 2);
+        }
+      }
+
+      for (const r of this.rings) {
+        c.strokeStyle = `rgba(255, 214, 107, ${r.t / 0.35})`;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+        c.stroke();
+      }
+      for (const p of this.particles) {
+        c.fillStyle = p.color;
+        c.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+      }
+      c.font = '5px "Press Start 2P", monospace';
+      c.textAlign = 'center';
+      for (const p of this.pops) {
+        c.fillStyle = p.color;
+        c.fillText(p.text, Math.round(Math.min(W - 34, Math.max(34, p.x))), Math.round(Math.max(TOP + 8, p.y)));
+      }
+      c.restore();
+
+      // status band: level, time left, how much is delivered, blast ready
+      c.fillStyle = '#6b1115';
+      c.fillRect(0, 0, W, TOP);
+      c.font = '5px "Press Start 2P", monospace';
+      c.textAlign = 'left';
+      c.fillStyle = '#ffd66b';
+      c.fillText(`LV${this.level || 1}`, 3, 10);
+      c.fillStyle = '#3a0a0c';
+      c.fillRect(30, 5, 58, 5);
+      const frac = Math.max(0, Math.min(1, this.time / this.timeMax));
+      c.fillStyle = this.state === 'playing' && this.time < 10 && Math.floor(this.t * 4) % 2 ? '#ff8f9c' : '#ffd66b';
+      c.fillRect(30, 5, Math.round(58 * frac), 5);
+      drawSpriteOn(c, 'gift', 94, 3);
+      c.fillStyle = '#fff8ee';
+      c.fillText(`${this.delivered}/${this.required}`, 104, 10);
+      drawSpriteOn(c, 'star', 148, 3, 1, this.blastCd > 0 ? 0.3 : 1);
+
+      // big messages
+      const say = (str, y, size, color) => {
+        c.font = `${size}px "Press Start 2P", monospace`;
+        c.textAlign = 'center';
+        c.fillStyle = color;
+        c.fillText(str, W / 2, y);
+      };
+      if (this.state === 'intro') {
+        c.fillStyle = 'rgba(107, 17, 21, 0.82)';
+        c.fillRect(0, 54, W, 58);
+        say(`LEVEL ${this.level}`, 72, 9, '#fff8ee');
+        say(room.name, 84, 5, '#ffb3be');
+        const who = this.birthday ? `to ${this.birthday.name.toUpperCase()}` : 'to the cake';
+        say(`bring ${this.required} things ${who}!`, 100, 5, '#ffd66b');
+      } else if (this.state === 'clear') {
+        c.fillStyle = 'rgba(107, 17, 21, 0.82)';
+        c.fillRect(0, 54, W, 58);
+        say('PARTY SAVED!', 74, 8, '#fff8ee');
+        say(`time bonus +${this.bonus}`, 92, 5, '#ffd66b');
+        if (this.birthday) say(`${this.birthday.name.toUpperCase()} IS HAPPY ♥`, 104, 5, '#ffb3be');
+      } else if (this.state === 'over' || this.state === 'pick') {
+        c.fillStyle = 'rgba(107, 17, 21, 0.45)';
+        c.fillRect(0, 0, W, H);
+      }
+    },
+  };
+
+  function partyPointer(e) {
+    const rect = partyCanvas.getBoundingClientRect();
+    return { x: ((e.clientX - rect.left) / rect.width) * W, y: ((e.clientY - rect.top) / rect.height) * H };
+  }
+  partyCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (party.state === 'over') return;
+    party.pointer = partyPointer(e);
+    partyCanvas.setPointerCapture(e.pointerId);
+  });
+  partyCanvas.addEventListener('pointermove', (e) => {
+    if (party.pointer) party.pointer = partyPointer(e);
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    partyCanvas.addEventListener(type, () => {
+      party.pointer = null;
+    });
+  }
+  partyPickList.addEventListener('click', (e) => {
+    const btn = e.target.closest('.run-pick-btn');
+    if (btn) party.newGame(btn.dataset.id);
+  });
+  partyBlastBtn.addEventListener('click', () => party.blast());
+
   // Avatars load (or change) after this script runs: refresh anything showing them
   document.addEventListener('pass:avatars', () => {
     renderStrip();
     if (currentGame === 'run' && run.state === 'pick') run.renderPick();
+    if (currentGame === 'party' && party.state === 'pick') party.renderPick();
     else if (!currentGame && isOpen()) renderMenu();
   });
 

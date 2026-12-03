@@ -154,7 +154,7 @@
         </div>
 
         <div class="control-actions">
-          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY<span class="play-badge" aria-hidden="true">6 games!</span></button>
+          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY<span class="play-badge" aria-hidden="true">7 games!</span></button>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -414,6 +414,24 @@
           </div>
         </div>
         <p class="game-help">tap or space to jump (twice for a double jump) · grab gifts · high-five your besties</p>
+      </div>
+      <div id="partyPane" class="game-pane hidden" aria-label="Party Panic">
+        <div class="game-hud">
+          <span>SCORE <b id="partyScore">00000</b></span>
+          <span id="partyLives" class="game-lives" aria-label="Lives">♥♥♥</span>
+          <span>BEST <b id="partyBest">00000</b></span>
+        </div>
+        <div class="run-stage">
+          <canvas id="partyCanvas" class="game-canvas party-canvas" aria-label="Party Panic game"></canvas>
+          <div id="partyPick" class="pop-overlay run-pick">
+            <p id="partyMsg" class="pop-msg">pick your bestie!</p>
+            <div id="partyPickList" class="run-pick-list" role="group" aria-label="Pick who plays"></div>
+          </div>
+        </div>
+        <div class="party-controls">
+          <button type="button" id="partyBlast" class="mini-pixel-btn">✨ CONFETTI BLAST</button>
+        </div>
+        <p class="game-help">arrows / WASD or hold &amp; drag to move · carry up to 3 things to the cake for combos · high-five friends for help · space = confetti blast</p>
       </div>
     </div>
   </div>
