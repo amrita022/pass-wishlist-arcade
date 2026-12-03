@@ -2713,6 +2713,74 @@ body.is-birthday .hero-card {
   }
 }
 
+/* ---------------- Bestie Run ---------------- */
+.run-stage {
+  position: relative;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.run-pick.hidden {
+  display: none;
+}
+
+.run-pick .pop-msg {
+  text-align: center;
+}
+
+.run-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-height: 70%;
+  overflow-y: auto;
+}
+
+.run-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 72px;
+  padding: 8px 4px 6px;
+  border: 3px solid var(--ink-cream);
+  border-radius: 10px;
+  background: var(--card-cream);
+  color: var(--ink-dark);
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--crimson-deep);
+  transition: transform 0.12s ease;
+}
+
+.run-pick-btn svg {
+  width: 44px;
+  height: 44px;
+}
+
+.run-pick-btn span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-pick-btn:hover,
+.run-pick-btn:focus-visible {
+  transform: translateY(-3px);
+}
+
+.run-pick-btn:focus-visible {
+  outline: 3px solid #ffd66b;
+  outline-offset: 2px;
+}
+
+.run-pick-btn.selected {
+  background: #ffd66b;
+}
+
 /* ---------------- Heart Beats ---------------- */
 .beats-status {
   font-family: var(--font-pixel);
@@ -2835,7 +2903,7 @@ body.is-birthday .hero-card {
 
 .games-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
   position: relative;
   z-index: 2;
@@ -2964,9 +3032,6 @@ body.is-birthday .hero-card {
   }
   .games-tile {
     grid-column: span 2;
-  }
-  .games-tile:nth-child(4) {
-    grid-column: 2 / span 2;
   }
 }
 

@@ -1,10 +1,11 @@
-// Mini Arcade: a games menu plus three tiny pixel games in #gameModal.
+// Mini Arcade: a games menu plus six tiny pixel games in #gameModal.
 // Best scores are kept in localStorage.
 //  - GIFT CATCH: catch falling gifts and hearts, dodge the coal (canvas).
 //  - MEMORY MATCH: flip cards to find 8 pixel pairs in as few moves as you can (DOM).
 //  - BOX POP: tap the cats popping out of gift boxes before time runs out (DOM).
 //  - HEART BEATS: repeat a growing sequence of lit-up, musical pads (DOM).
 //  - CAKE STACK: drop sliding cake layers onto the stack; overhang gets trimmed (canvas).
+//  - BESTIE RUN: pick a friend's avatar and run; jump coal, grab gifts, high-five the others (canvas).
 (() => {
   const BEST_KEY = 'pass_game_best';
   const W = 160; // logical pixel resolution, scaled up crisply by CSS
@@ -281,8 +282,17 @@
     pop: document.getElementById('popPane'),
     beats: document.getElementById('beatsPane'),
     stack: document.getElementById('stackPane'),
+    run: document.getElementById('runPane'),
   };
   const GAMES = [
+    {
+      id: 'run',
+      title: 'Bestie Run',
+      icon: 'heart',
+      iconSvg: () => (getAvatars()[0] || {}).svg,
+      blurb: 'run as your avatar, high-five the gang',
+      best: () => (run.best ? `best ${run.best}` : ''),
+    },
     { id: 'stack', title: 'Cake Stack', icon: 'cake', blurb: 'drop the layers, build it tall', best: () => (stack.best ? `best ${stack.best}` : '') },
     { id: 'catch', title: 'Gift Catch', icon: 'gift', blurb: 'catch the gifts, dodge the coal', best: () => (best ? `best ${best}` : '') },
     { id: 'memory', title: 'Memory Match', icon: 'heart', blurb: 'flip cards, find all 8 pairs', best: () => (memory.best ? `best ${memory.best} moves` : '') },
@@ -291,10 +301,12 @@
   ];
   let currentGame = null; // null = menu
 
+  const gameIcon = (g) => (g.iconSvg && g.iconSvg()) || spriteSvg(g.icon);
+
   function renderMenu() {
     menuList.innerHTML = GAMES.map(
       (g) => `<button type="button" class="game-menu-item" data-game="${g.id}">
-        <span class="game-menu-icon">${spriteSvg(g.icon)}</span>
+        <span class="game-menu-icon">${gameIcon(g)}</span>
         <span class="game-menu-text"><span class="game-menu-title">${g.title}</span><span class="game-menu-blurb">${g.blurb}</span></span>
         <span class="game-menu-best">${g.best() || 'new!'}</span>
       </button>`
@@ -306,6 +318,7 @@
     if (currentGame === 'pop') pop.stop();
     if (currentGame === 'beats') beats.stop();
     if (currentGame === 'stack') stack.stop();
+    if (currentGame === 'run') run.stop();
   }
 
   function showMenu() {
@@ -328,6 +341,7 @@
     else if (name === 'pop') pop.ready();
     else if (name === 'beats') beats.ready();
     else if (name === 'stack') stack.start();
+    else if (name === 'run') run.ready();
   }
 
   // Tiles on the page itself, so the games are easy to spot
@@ -336,7 +350,7 @@
     if (!stripEl) return;
     stripEl.innerHTML = GAMES.map(
       (g, i) => `<button type="button" class="games-tile" data-game="${g.id}" style="--i:${i}">
-        <span class="games-tile-icon">${spriteSvg(g.icon)}</span>
+        <span class="games-tile-icon">${gameIcon(g)}</span>
         <span class="games-tile-title">${g.title}</span>
         <span class="games-tile-blurb">${g.blurb}</span>
         <span class="games-tile-best">${g.best() || '▶ play'}</span>
@@ -390,6 +404,11 @@
     if (currentGame === 'stack' && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       return stack.drop();
+    }
+    if (currentGame === 'run' && [' ', 'Enter', 'ArrowUp', 'w', 'W'].includes(e.key)) {
+      if (e.target.closest && e.target.closest('#runPickList')) return; // let the bestie buttons work
+      e.preventDefault();
+      return run.jump();
     }
     if (currentGame !== 'catch') return;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
@@ -1011,6 +1030,357 @@
   stackCanvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     stack.drop();
+  });
+
+  // ======================= BESTIE RUN =======================
+  // Starring everyone's own pixel avatars (from app.js via window.PassAvatars).
+  const RUN_BEST_KEY = 'pass_run_best';
+  const RUN_WHO_KEY = 'pass_run_best_who';
+  const runCanvas = document.getElementById('runCanvas');
+  const rctx = runCanvas.getContext('2d');
+  runCanvas.width = W;
+  runCanvas.height = H;
+  rctx.imageSmoothingEnabled = false;
+  const runScoreEl = document.getElementById('runScore');
+  const runBestEl = document.getElementById('runBest');
+  const runWhoEl = document.getElementById('runWho');
+  const runPick = document.getElementById('runPick');
+  const runPickList = document.getElementById('runPickList');
+  const runMsg = document.getElementById('runMsg');
+  const GROUND = H - 44; // top of the floor
+  const RUN_X = 22; // where the runner stays on screen
+  const GRAVITY = 560;
+  const JUMP_V = -200;
+
+  const escapeHtml = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const getAvatars = () => (window.PassAvatars ? window.PassAvatars.list() : []);
+
+  // SVG avatar → Image for the canvas, cached by its markup (so edits show up)
+  const avatarImgCache = new Map();
+  function avatarImg(a) {
+    let img = avatarImgCache.get(a.imageSvg);
+    if (!img) {
+      img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(a.imageSvg);
+      avatarImgCache.set(a.imageSvg, img);
+    }
+    return img;
+  }
+
+  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  const run = {
+    best: Number(localStorage.getItem(RUN_BEST_KEY)) || 0,
+    bestWho: localStorage.getItem(RUN_WHO_KEY) || '',
+    state: 'pick', // pick | playing | over
+    who: null, // avatar entry of the runner
+    raf: 0,
+    last: 0,
+
+    hud() {
+      runScoreEl.textContent = String(this.score()).padStart(5, '0');
+      runBestEl.textContent = String(this.best).padStart(5, '0');
+      runWhoEl.textContent = this.who ? this.who.name : '';
+    },
+
+    score() {
+      return Math.floor((this.dist || 0) / 10) + (this.bonus || 0);
+    },
+
+    reset() {
+      this.y = GROUND - 18;
+      this.vy = 0;
+      this.jumps = 0;
+      this.t = 0;
+      this.dist = 0;
+      this.bonus = 0;
+      this.speed = 72;
+      this.gap = 90;
+      this.things = []; // coal, gifts and besties scrolling in
+      this.pops = [];
+      this.shake = 0;
+      this.hi5s = 0;
+    },
+
+    renderPick(msg) {
+      const avatars = getAvatars();
+      runMsg.textContent = msg || (avatars.length ? 'pick your bestie!' : 'loading the besties…');
+      runPickList.innerHTML = avatars
+        .map(
+          (a) => `<button type="button" class="run-pick-btn ${this.who && this.who.id === a.id ? 'selected' : ''}" data-id="${escapeHtml(a.id)}">
+            ${a.svg}<span>${escapeHtml(a.name)}</span>
+          </button>`
+        )
+        .join('');
+      runPick.classList.remove('hidden');
+    },
+
+    ready() {
+      this.stop();
+      this.state = 'pick';
+      this.reset();
+      this.hud();
+      this.renderPick();
+      this.loop();
+    },
+
+    loop() {
+      cancelAnimationFrame(this.raf);
+      this.last = performance.now();
+      const step = (now) => {
+        const dt = Math.min(0.05, (now - this.last) / 1000 || 0);
+        this.last = now;
+        this.update(dt);
+        this.draw();
+        this.raf = requestAnimationFrame(step);
+      };
+      this.raf = requestAnimationFrame(step);
+    },
+
+    stop() {
+      cancelAnimationFrame(this.raf);
+    },
+
+    begin(id) {
+      const a = getAvatars().find((x) => x.id === id);
+      if (!a) return;
+      this.who = a;
+      avatarImg(a);
+      this.reset();
+      this.state = 'playing';
+      runPick.classList.add('hidden');
+      this.hud();
+      sound('select');
+      this.loop();
+    },
+
+    jump() {
+      if (this.state === 'over' && this.who) return this.begin(this.who.id);
+      if (this.state !== 'playing' || this.jumps >= 2) return;
+      this.vy = this.jumps === 0 ? JUMP_V : JUMP_V * 0.85;
+      this.jumps += 1;
+      sound('click');
+    },
+
+    spawn() {
+      const others = getAvatars().filter((a) => !this.who || a.id !== this.who.id);
+      const roll = Math.random();
+      let width = 16;
+      if (others.length && roll < 0.14) {
+        // A bestie strolls by: run into them for a high five
+        const pal = others[Math.floor(Math.random() * others.length)];
+        avatarImg(pal);
+        this.things.push({ kind: 'pal', pal, x: W + 4, y: GROUND - 18, w: 16, h: 18, walk: 22 });
+      } else if (roll < 0.34) {
+        // An arc of gifts to jump for
+        const n = 3;
+        for (let i = 0; i < n; i++) {
+          const lift = Math.sin((i / (n - 1)) * Math.PI) * 14;
+          this.things.push({ kind: 'gift', x: W + 4 + i * 14, y: GROUND - 32 - lift, w: 8, h: 8 });
+        }
+        width = n * 14;
+      } else {
+        // Coal: small, big, or a pair as the game speeds up
+        const big = Math.random() < Math.min(0.45, this.t / 60);
+        const s = big ? 2 : 1.5;
+        this.things.push({ kind: 'coal', x: W + 4, y: GROUND - 7 * s, w: 8 * s, h: 7 * s, s });
+        width = 8 * s;
+        if (this.t > 15 && !big && Math.random() < 0.3) {
+          this.things.push({ kind: 'coal', x: W + 4 + 8 * s, y: GROUND - 7 * s, w: 8 * s, h: 7 * s, s });
+          width *= 2;
+        }
+      }
+      this.gap = width + 60 + Math.random() * 80 + this.speed * 0.35;
+    },
+
+    update(dt) {
+      for (const p of this.pops) {
+        p.t -= dt;
+        p.y -= 16 * dt;
+      }
+      this.pops = this.pops.filter((p) => p.t > 0);
+      this.shake = Math.max(0, this.shake - dt);
+      if (this.state !== 'playing') return;
+
+      this.t += dt;
+      this.speed = Math.min(165, 72 + this.t * 2.6);
+      const move = this.speed * dt;
+      this.dist += move;
+
+      // runner physics
+      this.vy += GRAVITY * dt;
+      this.y += this.vy * dt;
+      if (this.y >= GROUND - 18) {
+        this.y = GROUND - 18;
+        this.vy = 0;
+        this.jumps = 0;
+      }
+
+      this.gap -= move;
+      if (this.gap <= 0) this.spawn();
+
+      const me = { x: RUN_X + 3, y: this.y + 2, w: 10, h: 15 };
+      for (const th of this.things) {
+        th.x -= move;
+        if (th.kind === 'pal') {
+          th.x -= th.walk * dt * (th.hi5 ? -1 : 0.4);
+          if (th.hi5) {
+            th.vy = (th.vy || -120) + GRAVITY * 0.5 * dt;
+            th.y = Math.min(GROUND - 18, th.y + th.vy * dt);
+          }
+        }
+        if (th.dead || th.hi5) continue;
+        const box = th.kind === 'coal' ? { x: th.x + th.s, y: th.y + th.s, w: th.w - 2 * th.s, h: th.h - th.s } : th;
+        if (!overlap(me, box)) continue;
+        if (th.kind === 'coal') return this.gameOver();
+        if (th.kind === 'gift') {
+          th.dead = true;
+          this.bonus += 10;
+          sound('click');
+          this.pops.push({ x: th.x + 4, y: th.y - 2, text: '+10', t: 0.6, color: '#8e161b' });
+        } else {
+          th.hi5 = true;
+          this.hi5s += 1;
+          this.bonus += 25;
+          sound('claim');
+          this.pops.push({ x: th.x + 8, y: th.y - 8, text: `HI5 ${th.pal.name.toUpperCase()}!`, t: 1, color: '#c9272d' });
+        }
+      }
+      this.things = this.things.filter((th) => !th.dead && th.x > -40 && th.x < W + 120);
+      this.hud();
+    },
+
+    gameOver() {
+      this.state = 'over';
+      this.shake = 0.3;
+      const score = this.score();
+      const newBest = score > this.best;
+      if (newBest) {
+        this.best = score;
+        this.bestWho = this.who.name;
+        localStorage.setItem(RUN_BEST_KEY, String(this.best));
+        localStorage.setItem(RUN_WHO_KEY, this.bestWho);
+      }
+      this.hud();
+      sound(newBest && score > 0 ? 'birthday' : 'delete');
+      const hi5 = this.hi5s ? ` · ${this.hi5s} high five${this.hi5s > 1 ? 's' : ''}` : '';
+      setTimeout(() => {
+        if (this.state !== 'over') return;
+        this.renderPick(
+          newBest && score > 0
+            ? `NEW BEST! ${this.who.name} scored ${score}${hi5} ♥ go again?`
+            : `BONK! ${this.who.name} scored ${score}${hi5} · go again?`
+        );
+      }, 700);
+    },
+
+    drawRunner(a, x, y, t, airborne) {
+      const img = avatarImg(a);
+      if (img.complete && img.naturalWidth) rctx.drawImage(img, Math.round(x), Math.round(y) - (a.partyHat ? 3 : 0));
+      else {
+        rctx.fillStyle = '#ffb3be';
+        rctx.fillRect(Math.round(x) + 4, Math.round(y) + 4, 8, 12);
+      }
+      // little legs that patter while running
+      rctx.fillStyle = '#2a1112';
+      const fx = Math.round(x);
+      const fy = Math.round(y) + 16;
+      if (airborne) {
+        rctx.fillRect(fx + 5, fy, 2, 1);
+        rctx.fillRect(fx + 9, fy, 2, 1);
+      } else {
+        const f = Math.floor(t * 12) % 2;
+        rctx.fillRect(fx + 5, fy, 2, f ? 2 : 1);
+        rctx.fillRect(fx + 9, fy, 2, f ? 1 : 2);
+      }
+    },
+
+    draw() {
+      rctx.save();
+      if (this.shake > 0) rctx.translate(Math.round((Math.random() - 0.5) * 4), 0);
+      const off = Math.round(this.dist || 0);
+
+      // sky: cream with a grid that scrolls slower than the floor
+      rctx.fillStyle = '#faf2e6';
+      rctx.fillRect(-4, 0, W + 8, H);
+      rctx.fillStyle = '#ebd6c2';
+      const gx = Math.round(off * 0.4) % 16;
+      for (let x = -gx; x < W; x += 16) rctx.fillRect(x, 0, 1, GROUND);
+      for (let y = 0; y < GROUND; y += 16) rctx.fillRect(0, y, W, 1);
+      // drifting hearts in the background
+      for (let i = 0; i < 4; i++) {
+        const hx = ((i * 53 - off * 0.25) % (W + 20) + W + 20) % (W + 20) - 10;
+        drawSpriteOn(rctx, 'heart', hx, 30 + ((i * 37) % 70), 1, 0.35);
+      }
+
+      // floor
+      rctx.fillStyle = '#b12025';
+      rctx.fillRect(0, GROUND, W, H - GROUND);
+      rctx.fillStyle = '#8e161b';
+      for (let x = -(off % 8); x < W; x += 8) rctx.fillRect(x, GROUND, 4, 2);
+      rctx.fillStyle = '#c9272d';
+      for (let x = -(off % 24); x < W; x += 24) rctx.fillRect(x + 6, GROUND + 9, 8, 2);
+
+      for (const th of this.things) {
+        if (th.kind === 'coal') drawSpriteOn(rctx, 'coal', th.x, th.y, th.s);
+        else if (th.kind === 'gift') drawSpriteOn(rctx, 'gift', th.x, th.y, 1);
+        else {
+          this.drawRunner(th.pal, th.x, th.y, this.t + 0.3, th.hi5 && th.y < GROUND - 18);
+          if (!th.hi5) {
+            rctx.font = '4px "Press Start 2P", monospace';
+            rctx.textAlign = 'center';
+            rctx.fillStyle = '#7a5233';
+            rctx.fillText(th.pal.name.toUpperCase(), Math.round(th.x + 8), Math.round(th.y) - (th.pal.partyHat ? 6 : 3));
+          }
+        }
+      }
+
+      if (this.who) this.drawRunner(this.who, RUN_X, this.y, this.t, this.y < GROUND - 18);
+
+      for (const p of this.pops) {
+        rctx.font = '5px "Press Start 2P", monospace';
+        rctx.textAlign = 'center';
+        rctx.fillStyle = p.color;
+        rctx.fillText(p.text, Math.round(Math.min(W - 30, Math.max(30, p.x))), Math.round(p.y));
+      }
+      rctx.restore();
+
+      if (this.state === 'pick') {
+        rctx.fillStyle = 'rgba(107, 17, 21, 0.35)';
+        rctx.fillRect(0, 0, W, H);
+      }
+    },
+  };
+
+  // drawSprite for any canvas, with optional transparency
+  function drawSpriteOn(c, name, x, y, scale = 1, alpha = 1) {
+    const rows = SPRITES[name];
+    c.globalAlpha = alpha;
+    for (let j = 0; j < rows.length; j++) {
+      for (let i = 0; i < rows[j].length; i++) {
+        const col = PAL[rows[j][i]];
+        if (!col) continue;
+        c.fillStyle = col;
+        c.fillRect(Math.round(x + i * scale), Math.round(y + j * scale), Math.ceil(scale), Math.ceil(scale));
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  runCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    run.jump();
+  });
+  runPickList.addEventListener('click', (e) => {
+    const btn = e.target.closest('.run-pick-btn');
+    if (btn) run.begin(btn.dataset.id);
+  });
+  // Avatars load (or change) after this script runs: refresh anything showing them
+  document.addEventListener('pass:avatars', () => {
+    renderStrip();
+    if (currentGame === 'run' && run.state === 'pick') run.renderPick();
+    else if (!currentGame && isOpen()) renderMenu();
   });
 
   updateHud();

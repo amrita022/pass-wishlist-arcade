@@ -1090,6 +1090,27 @@
     window.PassSound.mountToggle(document.getElementById('soundToggle'));
   }
 
+  // Lets the mini games (game.js) use everyone's pixel avatars
+  window.PassAvatars = {
+    list() {
+      if (!state.data) return [];
+      return state.data.friends.map((friend) => {
+        const partyHat = isBirthdayToday(friend);
+        const svg = renderAvatarSvg(getAvatar(friend), 16, { partyHat });
+        return {
+          id: friend.id,
+          name: friend.name,
+          svg,
+          // Standalone copy (xmlns + true pixel size) so it can be drawn on a canvas
+          imageSvg: svg
+            .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
+            .replace('width="16" height="16"', `width="16" height="${partyHat ? 19 : 16}"`),
+          partyHat,
+        };
+      });
+    },
+  };
+
   // Play the birthday jingle once, on the first click of the visit, if someone's birthday is today
   document.addEventListener(
     'pointerdown',
@@ -1129,6 +1150,7 @@
     renderHud();
     renderBoards();
     playIntroOnce();
+    document.dispatchEvent(new CustomEvent('pass:avatars'));
   }
 
   function selectFriend(friendId) {

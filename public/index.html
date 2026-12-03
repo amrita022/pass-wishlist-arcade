@@ -154,7 +154,7 @@
         </div>
 
         <div class="control-actions">
-          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY<span class="play-badge" aria-hidden="true">5 games!</span></button>
+          <button type="button" id="openGameBtn" class="pixel-start-btn play-btn" title="Play a mini-game">▶ PLAY<span class="play-badge" aria-hidden="true">6 games!</span></button>
           <button type="button" id="openAddModalBtn" class="pixel-start-btn">+ ADD WISH</button>
         </div>
       </div>
@@ -399,6 +399,21 @@
         </div>
         <canvas id="stackCanvas" class="game-canvas" aria-label="Cake Stack game"></canvas>
         <p class="game-help">tap or space to drop · line it up perfectly to keep the size</p>
+      </div>
+      <div id="runPane" class="game-pane hidden" aria-label="Bestie Run">
+        <div class="game-hud">
+          <span>SCORE <b id="runScore">00000</b></span>
+          <span id="runWho" class="beats-status"></span>
+          <span>BEST <b id="runBest">00000</b></span>
+        </div>
+        <div class="run-stage">
+          <canvas id="runCanvas" class="game-canvas" aria-label="Bestie Run game"></canvas>
+          <div id="runPick" class="pop-overlay run-pick">
+            <p id="runMsg" class="pop-msg">pick your bestie!</p>
+            <div id="runPickList" class="run-pick-list" role="group" aria-label="Pick who runs"></div>
+          </div>
+        </div>
+        <p class="game-help">tap or space to jump (twice for a double jump) · grab gifts · high-five your besties</p>
       </div>
     </div>
   </div>
